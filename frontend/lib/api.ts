@@ -1,0 +1,645 @@
+// API service layer for communicating with the backend
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const DEBUG_API = typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_DEBUG === '1';
+
+export interface ApiResponse<T = any> {
+  success: boolean;
+  data?: T;
+  error?: string;
+  errors?: any[];
+}
+
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: 'admin' | 'teacher' | 'parent' | 'student';
+  phone?: string;
+  address?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Student {
+  id: number;
+  userId: number;
+  studentId: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  gender: 'male' | 'female' | 'other';
+  address: string;
+  phone: string;
+  email: string;
+  parentId?: number;
+  classId?: number;
+  enrollmentDate: string;
+  status: 'active' | 'inactive' | 'graduated';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Teacher {
+  id: number;
+  userId: number;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  gender: 'male' | 'female' | 'other';
+  address: string;
+  phone: string;
+  email: string;
+  qualification: string;
+  specialization: string;
+  hireDate: string;
+  status: 'active' | 'inactive';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Class {
+  id: number;
+  name: string;
+  description?: string;
+  teacherId?: number;
+  capacity: number;
+  academicYear: string;
+  status: 'active' | 'inactive';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Attendance {
+  id: number;
+  studentId: number;
+  classId: number;
+  date: string;
+  status: 'present' | 'absent' | 'late' | 'excused';
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Grade {
+  id: number;
+  studentId: number;
+  classId: number;
+  assignmentId?: number;
+  grade: number;
+  maxGrade: number;
+  type: 'assignment' | 'exam' | 'quiz' | 'project';
+  date: string;
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Assignment {
+  id: number;
+  title: string;
+  description: string;
+  classId: number;
+  dueDate: string;
+  maxGrade: number;
+  type: 'assignment' | 'exam' | 'quiz' | 'project';
+  status: 'active' | 'inactive';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Resource {
+  id: number;
+  title: string;
+  description: string;
+  type: 'document' | 'video' | 'link' | 'other';
+  url: string;
+  classId?: number;
+  uploadedBy: number;
+  status: 'active' | 'inactive';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Announcement {
+  id: number;
+  title: string;
+  content: string;
+  type: 'general' | 'class' | 'academic' | 'event';
+  classId?: number;
+  authorId: number;
+  status: 'active' | 'inactive';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+// Generic API client
+class ApiClient {
+  private baseURL: string;
+  private token: string | null = null;
+
+  constructor(baseURL: string) {
+    this.baseURL = baseURL;
+  }
+
+  setToken(token: string) {
+    this.token = token;
+  }
+
+  clearToken() {
+    this.token = null;
+  }
+
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {}
+  ): Promise<ApiResponse<T>> {
+    const url = `${this.baseURL}${endpoint}`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...(options.headers as Record<string, string> || {}),
+    };
+
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
+
+    if (DEBUG_API) {
+      console.log('🌐 API:', { url, method: options.method || 'GET' });
+    }
+
+    try {
+      // Add a minimal timeout so we fail fast on network stalls
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      const response = await fetch(url, {
+        ...options,
+        headers,
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (DEBUG_API) {
+        console.log('📊 Status:', response.status, response.statusText);
+      }
+
+      const data = await response.json();
+      if (DEBUG_API) {
+        console.log('📦 Data:', data);
+      }
+
+      if (!response.ok) {
+        if (DEBUG_API) console.error('❌ API error:', data);
+        return {
+          success: false,
+          error: data.error || `HTTP ${response.status}: ${response.statusText}`,
+          errors: data.errors,
+        };
+      }
+
+      // Handle the response structure properly
+      if (data.success && data.data) {
+        return {
+          success: true,
+          data: data.data,
+        };
+      } else if (data.success) {
+        return {
+          success: true,
+          data: data,
+        };
+      } else {
+        return {
+          success: false,
+          error: data.error || 'Unknown error',
+        };
+      }
+    } catch (error) {
+      if (DEBUG_API) console.error('❌ API request failed:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Network error',
+      };
+    }
+  }
+
+  // Authentication endpoints
+  async login(email: string, password: string): Promise<ApiResponse<{ user: User; token: string }>> {
+    return this.request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+  }
+
+  async register(userData: {
+    name: string;
+    email: string;
+    password: string;
+    role: string;
+    phone?: string;
+    address?: string;
+  }): Promise<ApiResponse<{ user: User; token: string }>> {
+    return this.request('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(userData),
+    });
+  }
+
+  async getCurrentUser(): Promise<ApiResponse<User>> {
+    return this.request('/auth/me');
+  }
+
+  async logout(): Promise<ApiResponse> {
+    return this.request('/auth/logout', {
+      method: 'POST',
+    });
+  }
+
+  // Users endpoints
+  async getUsers(): Promise<ApiResponse<User[]>> {
+    return this.request('/users');
+  }
+
+  async getUser(id: number): Promise<ApiResponse<User>> {
+    return this.request(`/users/${id}`);
+  }
+
+  async updateUser(id: number, userData: Partial<User>): Promise<ApiResponse<User>> {
+    return this.request(`/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(userData),
+    });
+  }
+
+  async deleteUser(id: number): Promise<ApiResponse> {
+    return this.request(`/users/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async createUser(userData: { name: string; email: string; password: string; role: 'admin'|'teacher'|'parent'|'student'; phone?: string; address?: string }): Promise<ApiResponse<User>> {
+    return this.request('/users', {
+      method: 'POST',
+      body: JSON.stringify(userData),
+    });
+  }
+
+  // Students endpoints
+  async getStudents(): Promise<ApiResponse<Student[]>> {
+    return this.request('/students');
+  }
+
+  async getStudent(id: number): Promise<ApiResponse<Student>> {
+    return this.request(`/students/${id}`);
+  }
+
+  async createStudent(studentData: Omit<Student, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Student>> {
+    return this.request('/students', {
+      method: 'POST',
+      body: JSON.stringify(studentData),
+    });
+  }
+
+  async updateStudent(id: number, studentData: Partial<Student>): Promise<ApiResponse<Student>> {
+    return this.request(`/students/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(studentData),
+    });
+  }
+
+  async deleteStudent(id: number): Promise<ApiResponse> {
+    return this.request(`/students/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Teachers endpoints
+  async getTeachers(): Promise<ApiResponse<Teacher[]>> {
+    return this.request('/teachers');
+  }
+
+  async getTeacher(id: number): Promise<ApiResponse<Teacher>> {
+    return this.request(`/teachers/${id}`);
+  }
+
+  async createTeacher(teacherData: Omit<Teacher, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Teacher>> {
+    return this.request('/teachers', {
+      method: 'POST',
+      body: JSON.stringify(teacherData),
+    });
+  }
+
+  async updateTeacher(id: number, teacherData: Partial<Teacher>): Promise<ApiResponse<Teacher>> {
+    return this.request(`/teachers/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(teacherData),
+    });
+  }
+
+  async deleteTeacher(id: number): Promise<ApiResponse> {
+    return this.request(`/teachers/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Classes endpoints
+  async getClasses(): Promise<ApiResponse<Class[]>> {
+    return this.request('/classes');
+  }
+
+  async getClass(id: number): Promise<ApiResponse<Class>> {
+    return this.request(`/classes/${id}`);
+  }
+
+  async createClass(classData: Omit<Class, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Class>> {
+    return this.request('/classes', {
+      method: 'POST',
+      body: JSON.stringify(classData),
+    });
+  }
+
+  async updateClass(id: number, classData: Partial<Class>): Promise<ApiResponse<Class>> {
+    return this.request(`/classes/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(classData),
+    });
+  }
+
+  async deleteClass(id: number): Promise<ApiResponse> {
+    return this.request(`/classes/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Subjects endpoints
+  async getSubjects(): Promise<ApiResponse<{ id: number; name: string; code: string; description?: string; created_at?: string }[]>> {
+    return this.request('/subjects');
+  }
+  async createSubject(data: { name: string; code: string; description?: string }): Promise<ApiResponse<{ id: number; name: string; code: string; description?: string }>> {
+    return this.request('/subjects', { method: 'POST', body: JSON.stringify(data) });
+  }
+  async updateSubject(id: number, data: Partial<{ name: string; code: string; description?: string }>): Promise<ApiResponse<{ id: number; name: string; code: string; description?: string }>> {
+    return this.request(`/subjects/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  }
+  async deleteSubject(id: number): Promise<ApiResponse> {
+    return this.request(`/subjects/${id}`, { method: 'DELETE' });
+  }
+
+  // Attendance endpoints
+  async getAttendance(): Promise<ApiResponse<Attendance[]>> {
+    return this.request('/attendance');
+  }
+
+  async getStudentAttendance(studentId: number): Promise<ApiResponse<Attendance[]>> {
+    return this.request(`/attendance/student/${studentId}`);
+  }
+
+  async createAttendance(attendanceData: Omit<Attendance, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Attendance>> {
+    return this.request('/attendance', {
+      method: 'POST',
+      body: JSON.stringify(attendanceData),
+    });
+  }
+
+  async updateAttendance(id: number, attendanceData: Partial<Attendance>): Promise<ApiResponse<Attendance>> {
+    return this.request(`/attendance/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(attendanceData),
+    });
+  }
+
+  async deleteAttendance(id: number): Promise<ApiResponse> {
+    return this.request(`/attendance/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Grades endpoints
+  async getGrades(): Promise<ApiResponse<Grade[]>> {
+    return this.request('/grades');
+  }
+
+  async getStudentGrades(studentId: number): Promise<ApiResponse<Grade[]>> {
+    return this.request(`/grades/student/${studentId}`);
+  }
+
+  async createGrade(gradeData: Omit<Grade, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Grade>> {
+    return this.request('/grades', {
+      method: 'POST',
+      body: JSON.stringify(gradeData),
+    });
+  }
+
+  async updateGrade(id: number, gradeData: Partial<Grade>): Promise<ApiResponse<Grade>> {
+    return this.request(`/grades/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(gradeData),
+    });
+  }
+
+  async deleteGrade(id: number): Promise<ApiResponse> {
+    return this.request(`/grades/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Assignments endpoints
+  async getAssignments(): Promise<ApiResponse<Assignment[]>> {
+    return this.request('/assignments');
+  }
+
+  async getAssignment(id: number): Promise<ApiResponse<Assignment>> {
+    return this.request(`/assignments/${id}`);
+  }
+
+  async createAssignment(assignmentData: Omit<Assignment, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Assignment>> {
+    return this.request('/assignments', {
+      method: 'POST',
+      body: JSON.stringify(assignmentData),
+    });
+  }
+
+  async updateAssignment(id: number, assignmentData: Partial<Assignment>): Promise<ApiResponse<Assignment>> {
+    return this.request(`/assignments/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(assignmentData),
+    });
+  }
+
+  async deleteAssignment(id: number): Promise<ApiResponse> {
+    return this.request(`/assignments/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Resources endpoints
+  async getResources(): Promise<ApiResponse<Resource[]>> {
+    return this.request('/resources');
+  }
+
+  async getResource(id: number): Promise<ApiResponse<Resource>> {
+    return this.request(`/resources/${id}`);
+  }
+
+  async createResource(resourceData: Omit<Resource, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Resource>> {
+    return this.request('/resources', {
+      method: 'POST',
+      body: JSON.stringify(resourceData),
+    });
+  }
+
+  async updateResource(id: number, resourceData: Partial<Resource>): Promise<ApiResponse<Resource>> {
+    return this.request(`/resources/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(resourceData),
+    });
+  }
+
+  async deleteResource(id: number): Promise<ApiResponse> {
+    return this.request(`/resources/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Announcements endpoints
+  async getAnnouncements(): Promise<ApiResponse<Announcement[]>> {
+    return this.request('/announcements');
+  }
+
+  async getAnnouncement(id: number): Promise<ApiResponse<Announcement>> {
+    return this.request(`/announcements/${id}`);
+  }
+
+  async createAnnouncement(announcementData: Omit<Announcement, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Announcement>> {
+    return this.request('/announcements', {
+      method: 'POST',
+      body: JSON.stringify(announcementData),
+    });
+  }
+
+  async updateAnnouncement(id: number, announcementData: Partial<Announcement>): Promise<ApiResponse<Announcement>> {
+    return this.request(`/announcements/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(announcementData),
+    });
+  }
+
+  async deleteAnnouncement(id: number): Promise<ApiResponse> {
+    return this.request(`/announcements/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Settings endpoints
+  async getRegistrationSettings(): Promise<ApiResponse<{ isOpen: boolean; startDate: string | null; endDate: string | null }>> {
+    return this.request('/settings/registration');
+  }
+
+  async updateRegistrationSettings(settings: { isOpen: boolean; startDate: string | null; endDate: string | null }): Promise<ApiResponse<{ isOpen: boolean; startDate: string | null; endDate: string | null }>> {
+    return this.request('/settings/registration', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    });
+  }
+
+  // Registrations endpoints
+  async createRegistration(payload: {
+    studentType: 'new' | 'existing';
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string;
+    studentId?: string | null;
+    currentClass?: string | null;
+    nextClass?: string | null;
+  }): Promise<ApiResponse<{ id: number }>> {
+    return this.request('/registrations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listRegistrations(params?: { status?: 'submitted' | 'pending_review' | 'approved' | 'rejected'; page?: number; limit?: number }): Promise<ApiResponse<{ items: RegistrationItem[]; page: number; limit: number; total: number }>> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.page) query.set('page', String(params.page));
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return this.request(`/registrations${qs ? `?${qs}` : ''}`);
+  }
+
+  async updateRegistrationStatus(id: number, status: RegistrationItem['status']): Promise<ApiResponse> {
+    return this.request(`/registrations/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  async listRegistrationDocuments(id: number): Promise<ApiResponse<RegistrationDocument[]>> {
+    return this.request(`/registrations/${id}/documents`);
+  }
+
+  async getDashboardSummary(): Promise<ApiResponse<{ totalStudents: number; activeTeachers: number; monthlyRevenue: number; attendanceRate: number | null }>> {
+    return this.request('/analytics/summary');
+  }
+}
+
+// Create and export the API client instance
+export const apiClient = new ApiClient(API_BASE_URL);
+
+// Helper function to get token from localStorage
+export const getStoredToken = (): string | null => {
+  if (typeof window !== 'undefined') {
+    return localStorage.getItem('authToken');
+  }
+  return null;
+};
+
+// Helper function to set token in localStorage
+export const setStoredToken = (token: string): void => {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem('authToken', token);
+  }
+};
+
+// Helper function to remove token from localStorage
+export const removeStoredToken = (): void => {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem('authToken');
+  }
+};
+
+// Initialize API client with stored token
+export const initializeApiClient = (): void => {
+  const token = getStoredToken();
+  if (token) {
+    apiClient.setToken(token);
+  }
+};
+
+// Types for registrations
+export interface RegistrationItem {
+  id: number;
+  studentType: 'new' | 'existing';
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  studentId?: string | null;
+  currentClass?: string | null;
+  nextClass?: string | null;
+  status: 'submitted' | 'pending_review' | 'approved' | 'rejected';
+  submittedAt: string;
+  updatedAt: string;
+}
+
+export interface RegistrationDocument {
+  id: number;
+  registrationId: number;
+  docType?: string | null;
+  originalName?: string | null;
+  mimeType?: string | null;
+  filePath: string; // relative path served from /uploads
+  uploadedAt: string;
+}
