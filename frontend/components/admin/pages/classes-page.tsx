@@ -51,6 +51,245 @@ type UiClass = { id: number; name: string; level: string; students: number; teac
 type UiSubject = { id: number; name: string; code: string; description?: string }
 
 export function ClassesContent() {
+  // State for viewing students
+  const [viewStudentsOpen, setViewStudentsOpen] = useState(false);
+  const [studentsLoading, setStudentsLoading] = useState(false);
+  const [students, setStudents] = useState([]);
+  const [selectedClassId, setSelectedClassId] = useState<number|null>(null);
+
+  // State for editing classes
+  const [editClassOpen, setEditClassOpen] = useState(false);
+  const [editingClass, setEditingClass] = useState<UiClass | null>(null);
+  const [isEditingClass, setIsEditingClass] = useState(false);
+
+  // State for editing subjects
+  const [editSubjectOpen, setEditSubjectOpen] = useState(false);
+  const [editingSubject, setEditingSubject] = useState<UiSubject | null>(null);
+  const [isEditingSubject, setIsEditingSubject] = useState(false);
+
+  // State for random assignment
+  const [isAssigningRandomly, setIsAssigningRandomly] = useState(false);
+
+  // Fetch students for a class
+  const handleViewStudents = async (classId: number) => {
+    setViewStudentsOpen(true);
+    setSelectedClassId(classId);
+    setStudentsLoading(true);
+    try {
+      const res = await apiClient.getClass(classId);
+      if (res.success && res.data) {
+        setStudents((res.data as any).students || []);
+      } else {
+        setStudents([]);
+        toast({ title: 'Error', description: 'Failed to fetch students', variant: 'destructive' });
+      }
+    } catch (e) {
+      setStudents([]);
+      toast({ title: 'Error', description: 'Failed to fetch students', variant: 'destructive' });
+    } finally {
+      setStudentsLoading(false);
+    }
+  };
+
+  // Delete student
+  const handleDeleteStudent = async (studentId: number) => {
+    try {
+      const res = await apiClient.deleteStudent(studentId);
+      if (res.success) {
+        setStudents(prev => prev.filter((s: any) => s.id !== studentId));
+        toast({ title: 'Student deleted' });
+      } else {
+        throw new Error(res.error || 'Delete failed');
+      }
+    } catch (e) {
+      toast({ title: 'Delete failed', description: e instanceof Error ? e.message : 'Please try again', variant: 'destructive' });
+    }
+  };
+
+  // Edit class functions
+  const handleEditClass = (cls: UiClass) => {
+    setEditingClass(cls);
+    setClassFormData({
+      name: cls.name,
+      grade: cls.level,
+      teacherId: '', // We'll need to find the teacher ID from teachers list
+      capacity: 30
+    });
+    setEditClassOpen(true);
+  };
+
+  const handleEditClassSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!editingClass || !validateClassForm()) return;
+    
+    setIsEditingClass(true);
+    
+    try {
+      const res = await apiClient.updateClass(editingClass.id, {
+        name: classFormData.name,
+        grade: classFormData.grade,
+        capacity: classFormData.capacity,
+        ...(classFormData.teacherId ? { teacher_id: parseInt(classFormData.teacherId, 10) } : {}),
+      } as any);
+      
+      if (res.success && res.data) {
+        const d: any = res.data;
+        const updatedClass: UiClass = {
+          id: d.id,
+          name: d.name,
+          level: d.grade,
+          students: editingClass.students, // Keep current student count
+          teacher: d.teacher_name || '—',
+          subjects: editingClass.subjects,
+          room: editingClass.room,
+          schedule: editingClass.schedule,
+        };
+        
+        setClasses(prev => prev.map(c => c.id === editingClass.id ? updatedClass : c));
+        setEditClassOpen(false);
+        setEditingClass(null);
+        setClassFormData({ name: "", grade: "", teacherId: "", capacity: 30 });
+        
+        toast({
+          title: "Class Updated Successfully",
+          description: `${classFormData.name} has been updated.`,
+        });
+      } else {
+        throw new Error(res.error || 'Update failed');
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to update class. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsEditingClass(false);
+    }
+  };
+
+  // Delete class function
+  const handleDeleteClass = async (classId: number) => {
+    try {
+      const res = await apiClient.deleteClass(classId);
+      
+      if (res.success) {
+        // Remove the class from the state
+        setClasses(prev => prev.filter(c => c.id !== classId));
+        
+        toast({
+          title: "Class Deleted Successfully",
+          description: "The class has been removed from the system.",
+        });
+      } else {
+        throw new Error(res.error || 'Delete failed');
+      }
+    } catch (error) {
+      toast({
+        title: "Delete Failed",
+        description: error instanceof Error ? error.message : 'Please try again',
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Edit subject functions
+  const handleEditSubject = (subject: UiSubject) => {
+    setEditingSubject(subject);
+    setSubjectFormData({
+      name: subject.name,
+      code: subject.code,
+      description: subject.description || '',
+    });
+    setEditSubjectOpen(true);
+  };
+
+  const handleEditSubjectSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!editingSubject || !validateSubjectForm()) return;
+    
+    setIsEditingSubject(true);
+    
+    try {
+      const res = await apiClient.updateSubject(editingSubject.id, {
+        name: subjectFormData.name,
+        code: subjectFormData.code,
+        description: subjectFormData.description,
+      });
+      
+      if (res.success && res.data) {
+        const updatedSubject: UiSubject = {
+          id: (res.data as any).id,
+          name: (res.data as any).name,
+          code: (res.data as any).code,
+          description: (res.data as any).description,
+        };
+        
+        setSubjects(prev => prev.map(s => s.id === editingSubject.id ? updatedSubject : s));
+        setEditSubjectOpen(false);
+        setEditingSubject(null);
+        setSubjectFormData({ name: "", code: "", description: "" });
+        
+        toast({
+          title: "Subject Updated Successfully",
+          description: `${subjectFormData.name} has been updated.`,
+        });
+      } else {
+        throw new Error(res.error || 'Update failed');
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to update subject. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsEditingSubject(false);
+    }
+  };
+
+  // Random assignment function
+  const handleRandomAssignment = async () => {
+    setIsAssigningRandomly(true);
+    
+    try {
+      const res = await apiClient.assignStudentsRandomly();
+      if (res.success && res.data) {
+        toast({
+          title: "Random Assignment Completed",
+          description: res.data.message,
+        });
+        
+        // Refresh classes to get updated student counts
+        const classesRes = await apiClient.getClasses();
+        if (classesRes.success && classesRes.data) {
+          const mapped: UiClass[] = (classesRes.data as any[]).map((cl) => ({
+            id: cl.id,
+            name: cl.name,
+            level: cl.grade,
+            students: cl.student_count || 0,
+            teacher: cl.teacher_name || '—',
+            subjects: [],
+            room: undefined,
+            schedule: undefined,
+          }));
+          setClasses(mapped);
+        }
+      } else {
+        throw new Error(res.error || 'Assignment failed');
+      }
+    } catch (error) {
+      toast({
+        title: "Random Assignment Failed",
+        description: error instanceof Error ? error.message : "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsAssigningRandomly(false);
+    }
+  };
   const { toast } = useToast()
   const { token, isLoading: authLoading } = useAuth()
   const [classes, setClasses] = useState<UiClass[]>([])
@@ -174,7 +413,7 @@ export function ClassesContent() {
             id: cl.id,
             name: cl.name,
             level: cl.grade,
-            students: 0,
+            students: cl.student_count || 0,
             teacher: cl.teacher_name || '—',
             subjects: [],
             room: undefined,
@@ -590,6 +829,13 @@ export function ClassesContent() {
               <CardDescription>Manage academic structure and curriculum</CardDescription>
             </div>
             <div className="flex gap-2">
+              <Button 
+                variant="secondary" 
+                onClick={handleRandomAssignment}
+                disabled={isAssigningRandomly}
+              >
+                {isAssigningRandomly ? "Assigning..." : "Random Assignment"}
+              </Button>
               <Dialog open={isAddClassOpen} onOpenChange={setIsAddClassOpen}>
                 <DialogTrigger asChild>
                   <Button variant="outline">
@@ -752,89 +998,119 @@ export function ClassesContent() {
 
           {/* Classes Tab */}
           {activeTab === "classes" && (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Class</TableHead>
-                    <TableHead>Teacher</TableHead>
-                    <TableHead>Students</TableHead>
-                    <TableHead>Subjects</TableHead>
-                    <TableHead>Room</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading ? (
-                    <TableRow><TableCell colSpan={6}>Loading...</TableCell></TableRow>
-                  ) : filteredClasses.map((cls) => (
-                    <TableRow key={cls.id}>
-                      <TableCell>
-                        <div>
-                          <div className="font-medium">{cls.name}</div>
-                          <div className="text-sm text-muted-foreground">{cls.level}</div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-muted-foreground" />
-                          {cls.teacher}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="secondary" className="flex items-center gap-1 w-fit">
-                          <Users className="h-3 w-3" />
-                          {cls.students}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {cls.subjects.slice(0, 2).map((subject, index) => (
-                            <Badge key={index} variant="outline" className="text-xs">
-                              {subject}
-                            </Badge>
-                          ))}
-                          {cls.subjects.length > 2 && (
-                            <Badge variant="outline" className="text-xs">
-                              +{cls.subjects.length - 2}
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>{cls.room}</TableCell>
-                      <TableCell className="text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-8 w-8 p-0">
-                              <span className="sr-only">Open menu</span>
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                            <DropdownMenuItem>
-                              <Edit className="mr-2 h-4 w-4" />
-                              Edit Class
-                            </DropdownMenuItem>
-                            <DropdownMenuItem>
-                              <Users className="mr-2 h-4 w-4" />
-                              View Students
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                             <DropdownMenuItem className="text-red-600" onClick={async () => {
-                               try { const res = await apiClient.deleteClass(cls.id); if (!res.success) throw new Error(res.error || 'Delete failed'); setClasses(prev=>prev.filter(c=>c.id!==cls.id)); toast({ title: 'Class deleted' }); } catch(e){ toast({ title:'Delete failed', description: e instanceof Error ? e.message : 'Please try again', variant:'destructive' }) }
-                             }}>
-                               <Trash2 className="mr-2 h-4 w-4" />
-                               Delete Class
-                             </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
+            <>
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Class</TableHead>
+                      <TableHead>Teacher</TableHead>
+                      <TableHead>Students</TableHead>
+                      <TableHead>Subjects</TableHead>
+                      <TableHead>Room</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {loading ? (
+                      <TableRow><TableCell colSpan={6}>Loading...</TableCell></TableRow>
+                    ) : filteredClasses.map((cls) => (
+                      <TableRow key={cls.id}>
+                        <TableCell>
+                          <div>
+                            <div className="font-medium">{cls.name}</div>
+                            <div className="text-sm text-muted-foreground">{cls.level}</div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <User className="h-4 w-4 text-muted-foreground" />
+                            {cls.teacher}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className="flex items-center gap-1 w-fit">
+                            <Users className="h-3 w-3" />
+                            {cls.students}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap gap-1">
+                            {cls.subjects.slice(0, 2).map((subject, index) => (
+                              <Badge key={index} variant="outline" className="text-xs">
+                                {subject}
+                              </Badge>
+                            ))}
+                            {cls.subjects.length > 2 && (
+                              <Badge variant="outline" className="text-xs">
+                                +{cls.subjects.length - 2}
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>{cls.room}</TableCell>
+                        <TableCell className="text-right">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" className="h-8 w-8 p-0">
+                                <span className="sr-only">Open menu</span>
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                              <DropdownMenuItem onClick={() => handleEditClass(cls)}>
+                                <Edit className="mr-2 h-4 w-4" />
+                                Edit Class
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleViewStudents(cls.id)}>
+                                <Users className="mr-2 h-4 w-4" />
+                                View Students
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteClass(cls.id)}>
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Delete Class
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {/* Students Modal */}
+              <Dialog open={viewStudentsOpen} onOpenChange={setViewStudentsOpen}>
+                <DialogContent className="sm:max-w-[500px]">
+                  <DialogHeader>
+                    <DialogTitle>Students in Class</DialogTitle>
+                  </DialogHeader>
+                  {studentsLoading ? (
+                    <div className="py-8 text-center">Loading...</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {students.length === 0 ? (
+                        <div className="py-8 text-center text-muted-foreground">No students found for this class.</div>
+                      ) : (
+                        students.map((student: any) => (
+                          <div key={student.id} className="flex items-center justify-between p-2 border rounded-md">
+                            <div>
+                              <div className="font-medium">{student.name}</div>
+                              <div className="text-xs text-muted-foreground">{student.email}</div>
+                              <div className="text-xs text-muted-foreground">Roll: {student.roll_number}</div>
+                            </div>
+                            <Button variant="destructive" size="sm" onClick={() => handleDeleteStudent(student.id)}>
+                              Delete
+                            </Button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </DialogContent>
+              </Dialog>
+            </>
           )}
 
           {/* Subjects Tab */}
@@ -879,7 +1155,7 @@ export function ClassesContent() {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                            <DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleEditSubject(subject)}>
                               <Edit className="mr-2 h-4 w-4" />
                               Edit Subject
                             </DropdownMenuItem>
@@ -1117,6 +1393,123 @@ export function ClassesContent() {
           )}
         </CardContent>
       </Card>
+
+      {/* Edit Class Dialog */}
+      <Dialog open={editClassOpen} onOpenChange={setEditClassOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Edit Class</DialogTitle>
+            <DialogDescription>Update class information below.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleEditClassSubmit}>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="editClassName" className="text-right">
+                  Class Name *
+                </Label>
+                <Input 
+                  id="editClassName" 
+                  placeholder="Grade 10A" 
+                  className="col-span-3"
+                  value={classFormData.name}
+                  onChange={(e) => handleClassInputChange("name", e.target.value)}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="editLevel" className="text-right">
+                  Level *
+                </Label>
+                <Select value={classFormData.grade} onValueChange={(value) => handleClassInputChange("grade", value)}>
+                  <SelectTrigger className="col-span-3">
+                    <SelectValue placeholder="Select level" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Grade 8">Grade 8</SelectItem>
+                    <SelectItem value="Grade 9">Grade 9</SelectItem>
+                    <SelectItem value="Grade 10">Grade 10</SelectItem>
+                    <SelectItem value="Grade 11">Grade 11</SelectItem>
+                    <SelectItem value="Grade 12">Grade 12</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="editTeacher" className="text-right">
+                  Teacher *
+                </Label>
+                <Select value={classFormData.teacherId} onValueChange={(value) => handleClassInputChange("teacherId", value)}>
+                  <SelectTrigger className="col-span-3">
+                    <SelectValue placeholder="Select teacher" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {teachers?.map((t) => (
+                      <SelectItem key={t.value} value={String(t.value)}>{t.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => {
+                setEditClassOpen(false);
+                setEditingClass(null);
+                setClassFormData({ name: "", grade: "", teacherId: "", capacity: 30 });
+              }}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isEditingClass}>
+                {isEditingClass ? "Updating..." : "Update Class"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Subject Dialog */}
+      <Dialog open={editSubjectOpen} onOpenChange={setEditSubjectOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Edit Subject</DialogTitle>
+            <DialogDescription>Update subject information below.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleEditSubjectSubmit}>
+            <div className="grid gap-4 py-4">
+               <div className="grid grid-cols-4 items-center gap-4">
+                 <Label htmlFor="editSubjectName" className="text-right">Subject Name *</Label>
+                 <Input id="editSubjectName" placeholder="Mathematics" className="col-span-3" value={subjectFormData.name} onChange={(e) => handleSubjectInputChange("name", e.target.value)} required />
+               </div>
+               <div className="grid grid-cols-4 items-center gap-4">
+                 <Label htmlFor="editSubjectCode" className="text-right">Code *</Label>
+                 <Input id="editSubjectCode" placeholder="MATH-101" className="col-span-3" value={subjectFormData.code} onChange={(e) => handleSubjectInputChange("code", e.target.value)} required />
+               </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="editDescription" className="text-right">
+                  Description
+                </Label>
+                <Textarea 
+                  id="editDescription" 
+                  placeholder="Subject description..." 
+                  className="col-span-3"
+                  value={subjectFormData.description}
+                  onChange={(e) => handleSubjectInputChange("description", e.target.value)}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => {
+                setEditSubjectOpen(false);
+                setEditingSubject(null);
+                setSubjectFormData({ name: "", code: "", description: "" });
+              }}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isEditingSubject}>
+                {isEditingSubject ? "Updating..." : "Update Subject"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

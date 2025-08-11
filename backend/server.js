@@ -3,6 +3,8 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const path = require('path');
+const swaggerJsdoc = require('swagger-jsdoc');
+const swaggerUi = require('swagger-ui-express');
 require('dotenv').config();
 
 // Import database functions
@@ -61,6 +63,48 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Static files
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Swagger configuration
+const swaggerOptions = {
+  definition: {
+    openapi: '3.0.0',
+    info: {
+      title: 'High School Management System API',
+      version: '1.0.0',
+      description: 'A comprehensive API for managing high school operations including students, teachers, classes, attendance, grades, and more.',
+      contact: {
+        name: 'School Management Team',
+        email: 'admin@school.com'
+      },
+      servers: [
+        {
+          url: 'http://localhost:5000',
+          description: 'Development server'
+        }
+      ]
+    },
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT'
+        }
+      }
+    },
+    security: [
+      {
+        bearerAuth: []
+      }
+    ]
+  },
+  apis: ['./routes/*.js']
+};
+
+const specs = swaggerJsdoc(swaggerOptions);
+
+// Swagger documentation endpoint
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(specs));
 
 // Health check endpoint
 app.get('/health', (req, res) => {

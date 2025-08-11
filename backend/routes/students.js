@@ -5,6 +5,95 @@ const { protect, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 
+/**
+ * @swagger
+ * /api/students:
+ *   get:
+ *     summary: Get all students
+ *     description: Retrieves a list of all students in the system with their profile information and parent details
+ *     tags: [Students]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Successfully retrieved students list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 count:
+ *                   type: integer
+ *                   description: Total number of students
+ *                   example: 150
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: integer
+ *                         example: 1
+ *                       roll_number:
+ *                         type: string
+ *                         example: "2024001"
+ *                       grade:
+ *                         type: string
+ *                         example: "10"
+ *                       class:
+ *                         type: string
+ *                         example: "A"
+ *                       date_of_birth:
+ *                         type: string
+ *                         format: date
+ *                         example: "2008-05-15"
+ *                       gender:
+ *                         type: string
+ *                         enum: [male, female, other]
+ *                         example: "male"
+ *                       emergency_contact:
+ *                         type: string
+ *                         example: "+1234567890"
+ *                       created_at:
+ *                         type: string
+ *                         format: date-time
+ *                         example: "2024-01-15T10:30:00Z"
+ *                       name:
+ *                         type: string
+ *                         example: "John Doe"
+ *                       email:
+ *                         type: string
+ *                         example: "john.doe@student.com"
+ *                       phone:
+ *                         type: string
+ *                         nullable: true
+ *                         example: "+1234567890"
+ *                       address:
+ *                         type: string
+ *                         nullable: true
+ *                         example: "123 Student St, City, State"
+ *                       parent_name:
+ *                         type: string
+ *                         nullable: true
+ *                         example: "Jane Doe"
+ *                       parent_email:
+ *                         type: string
+ *                         nullable: true
+ *                         example: "jane.doe@parent.com"
+ *                       parent_phone:
+ *                         type: string
+ *                         nullable: true
+ *                         example: "+1987654321"
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin or teacher required)
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Get all students
 // @route   GET /api/students
 // @access  Private (Admin, Teacher)
@@ -47,6 +136,94 @@ router.get('/', protect, authorize('admin', 'teacher'), async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/students/{id}:
+ *   get:
+ *     summary: Get student by ID
+ *     description: Retrieves a specific student's information by ID. Students can only access their own data, parents can access their children's data, and admins/teachers can access any student data.
+ *     tags: [Students]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Student ID
+ *         example: 1
+ *     responses:
+ *       200:
+ *         description: Successfully retrieved student information
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                       example: 1
+ *                     roll_number:
+ *                       type: string
+ *                       example: "2024001"
+ *                     grade:
+ *                       type: string
+ *                       example: "10"
+ *                     class:
+ *                       type: string
+ *                       example: "A"
+ *                     date_of_birth:
+ *                       type: string
+ *                       format: date
+ *                       example: "2008-05-15"
+ *                     gender:
+ *                       type: string
+ *                       enum: [male, female, other]
+ *                       example: "male"
+ *                     emergency_contact:
+ *                       type: string
+ *                       example: "+1234567890"
+ *                     created_at:
+ *                       type: string
+ *                       format: date-time
+ *                       example: "2024-01-15T10:30:00Z"
+ *                     name:
+ *                       type: string
+ *                       example: "John Doe"
+ *                     email:
+ *                       type: string
+ *                       example: "john.doe@student.com"
+ *                     phone:
+ *                       type: string
+ *                       nullable: true
+ *                     address:
+ *                       type: string
+ *                       nullable: true
+ *                     parent_name:
+ *                       type: string
+ *                       nullable: true
+ *                     parent_email:
+ *                       type: string
+ *                       nullable: true
+ *                     parent_phone:
+ *                       type: string
+ *                       nullable: true
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Not authorized to access this student data
+ *       404:
+ *         description: Student not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Get single student
 // @route   GET /api/students/:id
 // @access  Private
@@ -129,6 +306,122 @@ router.get('/:id', protect, async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/students:
+ *   post:
+ *     summary: Create a new student
+ *     description: Creates a new student profile linked to an existing user account (admin only)
+ *     tags: [Students]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - user_id
+ *               - roll_number
+ *               - grade
+ *               - class
+ *               - date_of_birth
+ *               - gender
+ *             properties:
+ *               user_id:
+ *                 type: integer
+ *                 description: ID of the user account to link to this student profile
+ *                 example: 5
+ *               roll_number:
+ *                 type: string
+ *                 description: Unique student roll number
+ *                 example: "2024001"
+ *               grade:
+ *                 type: string
+ *                 description: Student's grade level
+ *                 example: "10"
+ *               class:
+ *                 type: string
+ *                 description: Student's class section
+ *                 example: "A"
+ *               parent_id:
+ *                 type: integer
+ *                 description: ID of the parent user account
+ *                 example: 3
+ *               date_of_birth:
+ *                 type: string
+ *                 format: date
+ *                 description: Student's date of birth
+ *                 example: "2008-05-15"
+ *               gender:
+ *                 type: string
+ *                 enum: [male, female, other]
+ *                 description: Student's gender
+ *                 example: "male"
+ *               emergency_contact:
+ *                 type: string
+ *                 description: Emergency contact phone number
+ *                 example: "+1234567890"
+ *     responses:
+ *       201:
+ *         description: Student created successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                       example: 1
+ *                     user_id:
+ *                       type: integer
+ *                       example: 5
+ *                     roll_number:
+ *                       type: string
+ *                       example: "2024001"
+ *                     grade:
+ *                       type: string
+ *                       example: "10"
+ *                     class:
+ *                       type: string
+ *                       example: "A"
+ *                     parent_id:
+ *                       type: integer
+ *                       nullable: true
+ *                       example: 3
+ *                     date_of_birth:
+ *                       type: string
+ *                       format: date
+ *                       example: "2008-05-15"
+ *                     gender:
+ *                       type: string
+ *                       example: "male"
+ *                     emergency_contact:
+ *                       type: string
+ *                       nullable: true
+ *                       example: "+1234567890"
+ *                     created_at:
+ *                       type: string
+ *                       format: date-time
+ *                       example: "2024-01-20T14:30:00Z"
+ *       400:
+ *         description: Bad request - validation errors or user already has student profile
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin required)
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Create student
 // @route   POST /api/students
 // @access  Private (Admin only)
@@ -245,6 +538,114 @@ router.post('/', protect, authorize('admin'), [
   }
 });
 
+/**
+ * @swagger
+ * /api/students/{id}:
+ *   put:
+ *     summary: Update student information
+ *     description: Updates a student's profile information (admin and teacher access)
+ *     tags: [Students]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Student ID
+ *         example: 1
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               grade:
+ *                 type: string
+ *                 description: Student's grade level
+ *                 example: "11"
+ *               class:
+ *                 type: string
+ *                 description: Student's class section
+ *                 example: "B"
+ *               parent_id:
+ *                 type: integer
+ *                 description: ID of the parent user account
+ *                 example: 4
+ *               date_of_birth:
+ *                 type: string
+ *                 format: date
+ *                 description: Student's date of birth
+ *                 example: "2008-05-15"
+ *               gender:
+ *                 type: string
+ *                 enum: [male, female, other]
+ *                 description: Student's gender
+ *                 example: "female"
+ *               emergency_contact:
+ *                 type: string
+ *                 description: Emergency contact phone number
+ *                 example: "+1987654321"
+ *     responses:
+ *       200:
+ *         description: Student updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                       example: 1
+ *                     user_id:
+ *                       type: integer
+ *                       example: 5
+ *                     roll_number:
+ *                       type: string
+ *                       example: "2024001"
+ *                     grade:
+ *                       type: string
+ *                       example: "11"
+ *                     class:
+ *                       type: string
+ *                       example: "B"
+ *                     parent_id:
+ *                       type: integer
+ *                       nullable: true
+ *                       example: 4
+ *                     date_of_birth:
+ *                       type: string
+ *                       format: date
+ *                       example: "2008-05-15"
+ *                     gender:
+ *                       type: string
+ *                       example: "female"
+ *                     emergency_contact:
+ *                       type: string
+ *                       nullable: true
+ *                       example: "+1987654321"
+ *                     created_at:
+ *                       type: string
+ *                       format: date-time
+ *       400:
+ *         description: Bad request - validation errors or no fields to update
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions
+ *       404:
+ *         description: Student not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Update student
 // @route   PUT /api/students/:id
 // @access  Private (Admin, Teacher)
@@ -362,6 +763,46 @@ router.put('/:id', protect, authorize('admin', 'teacher'), [
   }
 });
 
+/**
+ * @swagger
+ * /api/students/{id}:
+ *   delete:
+ *     summary: Delete student
+ *     description: Permanently deletes a student profile from the system (admin only)
+ *     tags: [Students]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Student ID to delete
+ *         example: 1
+ *     responses:
+ *       200:
+ *         description: Student deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: "Student deleted successfully"
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin required)
+ *       404:
+ *         description: Student not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Delete student
 // @route   DELETE /api/students/:id
 // @access  Private (Admin only)

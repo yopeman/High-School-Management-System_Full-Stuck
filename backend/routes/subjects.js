@@ -5,6 +5,53 @@ const { protect, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 
+/**
+ * @swagger
+ * /api/subjects:
+ *   get:
+ *     summary: Get all subjects
+ *     description: Retrieves a list of all subjects in the system
+ *     tags: [Subjects]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Successfully retrieved subjects list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: integer
+ *                         example: 1
+ *                       name:
+ *                         type: string
+ *                         example: "Mathematics"
+ *                       code:
+ *                         type: string
+ *                         example: "MATH101"
+ *                       description:
+ *                         type: string
+ *                         nullable: true
+ *                         example: "Basic mathematics course"
+ *                       created_at:
+ *                         type: string
+ *                         format: date-time
+ *                         example: "2024-01-15T10:30:00Z"
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Get subjects
 // @route   GET /api/subjects
 // @access  Private
@@ -18,6 +65,76 @@ router.get('/', protect, async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/subjects:
+ *   post:
+ *     summary: Create a new subject
+ *     description: Creates a new subject in the system (admin only)
+ *     tags: [Subjects]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - name
+ *               - code
+ *             properties:
+ *               name:
+ *                 type: string
+ *                 description: Subject name
+ *                 example: "Physics"
+ *               code:
+ *                 type: string
+ *                 description: Unique subject code
+ *                 example: "PHY101"
+ *               description:
+ *                 type: string
+ *                 description: Subject description
+ *                 example: "Introduction to Physics"
+ *     responses:
+ *       201:
+ *         description: Subject created successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                       example: 2
+ *                     name:
+ *                       type: string
+ *                       example: "Physics"
+ *                     code:
+ *                       type: string
+ *                       example: "PHY101"
+ *                     description:
+ *                       type: string
+ *                       nullable: true
+ *                       example: "Introduction to Physics"
+ *                     created_at:
+ *                       type: string
+ *                       format: date-time
+ *       400:
+ *         description: Bad request - validation errors or subject code already exists
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin required)
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Create subject
 // @route   POST /api/subjects
 // @access  Private (admin)
@@ -40,6 +157,83 @@ router.post('/', protect, authorize('admin'), [
   }
 });
 
+/**
+ * @swagger
+ * /api/subjects/{id}:
+ *   put:
+ *     summary: Update subject information
+ *     description: Updates a subject's information (admin only)
+ *     tags: [Subjects]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Subject ID
+ *         example: 1
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name:
+ *                 type: string
+ *                 description: Subject name
+ *                 example: "Advanced Mathematics"
+ *               code:
+ *                 type: string
+ *                 description: Subject code
+ *                 example: "MATH201"
+ *               description:
+ *                 type: string
+ *                 description: Subject description
+ *                 example: "Advanced mathematics course"
+ *     responses:
+ *       200:
+ *         description: Subject updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                       example: 1
+ *                     name:
+ *                       type: string
+ *                       example: "Advanced Mathematics"
+ *                     code:
+ *                       type: string
+ *                       example: "MATH201"
+ *                     description:
+ *                       type: string
+ *                       nullable: true
+ *                       example: "Advanced mathematics course"
+ *                     created_at:
+ *                       type: string
+ *                       format: date-time
+ *       400:
+ *         description: Bad request - validation errors, no fields to update, or code already exists
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin required)
+ *       404:
+ *         description: Subject not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Update subject
 // @route   PUT /api/subjects/:id
 // @access  Private (admin)
@@ -68,6 +262,43 @@ router.put('/:id', protect, authorize('admin'), async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/subjects/{id}:
+ *   delete:
+ *     summary: Delete subject
+ *     description: Permanently deletes a subject from the system (admin only)
+ *     tags: [Subjects]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Subject ID to delete
+ *         example: 1
+ *     responses:
+ *       200:
+ *         description: Subject deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin required)
+ *       404:
+ *         description: Subject not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Delete subject
 // @route   DELETE /api/subjects/:id
 // @access  Private (admin)

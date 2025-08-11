@@ -6,6 +6,52 @@ const { protect, authorize } = require('../middleware/auth');
 const router = express.Router();
 const { protect: authProtect, authorize: authAuthorize } = require('../middleware/auth');
 
+/**
+ * @swagger
+ * /api/settings/registration:
+ *   get:
+ *     summary: Get registration settings
+ *     description: Retrieves the current registration settings including whether registration is open and date ranges
+ *     tags: [Settings]
+ *     responses:
+ *       200:
+ *         description: Successfully retrieved registration settings
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     isOpen:
+ *                       type: boolean
+ *                       description: Whether registration is currently open
+ *                       example: true
+ *                     startDate:
+ *                       type: string
+ *                       format: date
+ *                       nullable: true
+ *                       description: Registration start date
+ *                       example: "2024-01-01"
+ *                     endDate:
+ *                       type: string
+ *                       format: date
+ *                       nullable: true
+ *                       description: Registration end date
+ *                       example: "2024-12-31"
+ *                     updatedAt:
+ *                       type: string
+ *                       format: date-time
+ *                       nullable: true
+ *                       description: Last update timestamp
+ *                       example: "2024-01-15T10:30:00Z"
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Get registration settings
 // @route   GET /api/settings/registration
 // @access  Public (landing page needs to read this)
@@ -28,6 +74,76 @@ router.get('/registration', async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/settings/registration:
+ *   put:
+ *     summary: Update registration settings
+ *     description: Updates the registration settings including open/close status and date ranges (admin only)
+ *     tags: [Settings]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - isOpen
+ *             properties:
+ *               isOpen:
+ *                 type: boolean
+ *                 description: Whether registration should be open or closed
+ *                 example: true
+ *               startDate:
+ *                 type: string
+ *                 format: date
+ *                 nullable: true
+ *                 description: Registration start date
+ *                 example: "2024-01-01"
+ *               endDate:
+ *                 type: string
+ *                 format: date
+ *                 nullable: true
+ *                 description: Registration end date
+ *                 example: "2024-12-31"
+ *     responses:
+ *       200:
+ *         description: Registration settings updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     isOpen:
+ *                       type: boolean
+ *                       example: true
+ *                     startDate:
+ *                       type: string
+ *                       format: date
+ *                       nullable: true
+ *                       example: "2024-01-01"
+ *                     endDate:
+ *                       type: string
+ *                       format: date
+ *                       nullable: true
+ *                       example: "2024-12-31"
+ *       400:
+ *         description: Bad request - validation errors
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin required)
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Update registration settings
 // @route   PUT /api/settings/registration
 // @access  Private (admin only)

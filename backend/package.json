@@ -9,9 +9,16 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "seed:users": "node scripts/add-test-users.js",
     "seed:registrations": "node scripts/seed-registrations.js",
-    "seed:core": "node scripts/seed-core.js"
+    "seed:core": "node scripts/seed-core.js",
+    "seed:attendance": "node scripts/seed-attendance.js"
   },
-  "keywords": ["school", "management", "api", "express", "mysql"],
+  "keywords": [
+    "school",
+    "management",
+    "api",
+    "express",
+    "mysql"
+  ],
   "author": "School Management Team",
   "license": "ISC",
   "dependencies": {
@@ -25,7 +32,10 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.1",
     "multer": "^2.0.2",
-    "mysql2": "^3.14.3"
+    "mysql2": "^3.14.3",
+    "sqlite3": "^5.1.7",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"

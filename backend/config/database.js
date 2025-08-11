@@ -9,10 +9,7 @@ const dbConfig = {
   port: process.env.DB_PORT || 3306,
   waitForConnections: true,
   connectionLimit: 10,
-  queueLimit: 0,
-  acquireTimeout: 60000,
-  timeout: 60000,
-  reconnect: true
+  queueLimit: 0
 };
 
 // Create connection pool
@@ -58,6 +55,7 @@ const initializeDatabase = async () => {
         roll_number VARCHAR(50) UNIQUE NOT NULL,
         grade VARCHAR(20) NOT NULL,
         class VARCHAR(20) NOT NULL,
+        class_id INT,
         parent_id INT,
         date_of_birth DATE,
         gender ENUM('male', 'female', 'other'),
@@ -65,6 +63,7 @@ const initializeDatabase = async () => {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE SET NULL,
         FOREIGN KEY (parent_id) REFERENCES users(id) ON DELETE SET NULL
       )`,
       

@@ -372,6 +372,12 @@ class ApiClient {
     });
   }
 
+  async assignStudentsRandomly(): Promise<ApiResponse<{ message: string; assigned: number; assignments: any[] }>> {
+    return this.request('/classes/assign-random', {
+      method: 'POST',
+    });
+  }
+
   // Subjects endpoints
   async getSubjects(): Promise<ApiResponse<{ id: number; name: string; code: string; description?: string; created_at?: string }[]>> {
     return this.request('/subjects');
@@ -581,7 +587,23 @@ class ApiClient {
   }
 
   async getDashboardSummary(): Promise<ApiResponse<{ totalStudents: number; activeTeachers: number; monthlyRevenue: number; attendanceRate: number | null }>> {
-    return this.request('/analytics/summary');
+    return this.request<{ totalStudents: number; activeTeachers: number; monthlyRevenue: number; attendanceRate: number | null }>('/analytics/summary');
+  }
+
+  async getAttendanceAnalytics(): Promise<ApiResponse<{
+    today: { total: number; present: number; absent: number; late: number; percentage: number };
+    yesterday: { total: number; present: number; absent: number; late: number };
+    classAttendance: Array<{ class: string; present: number; absent: number; late: number; total: number; percentage: number }>;
+    studentAttendance: Array<{ id: string; student: string; class: string; present: number; absent: number; late: number; total: number; percentage: number; lastAbsent: string | null }>;
+    alerts: Array<{ id: string; student: string; class: string; attendanceRate: number; consecutiveAbsences: number; lastAbsent: string; totalAbsences: number; totalLates: number; totalPresent: number }>;
+  }>> {
+    return this.request<{
+      today: { total: number; present: number; absent: number; late: number; percentage: number };
+      yesterday: { total: number; present: number; absent: number; late: number };
+      classAttendance: Array<{ class: string; present: number; absent: number; late: number; total: number; percentage: number }>;
+      studentAttendance: Array<{ id: string; student: string; class: string; present: number; absent: number; late: number; total: number; percentage: number; lastAbsent: string | null }>;
+      alerts: Array<{ id: string; student: string; class: string; attendanceRate: number; consecutiveAbsences: number; lastAbsent: string; totalAbsences: number; totalLates: number; totalPresent: number }>;
+    }>('/analytics/attendance');
   }
 }
 

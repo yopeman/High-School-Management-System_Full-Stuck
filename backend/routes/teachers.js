@@ -5,6 +5,75 @@ const { protect, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 
+/**
+ * @swagger
+ * /api/teachers:
+ *   get:
+ *     summary: Get all teachers
+ *     description: Retrieves a list of all teachers in the system with their profile information
+ *     tags: [Teachers]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Successfully retrieved teachers list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 count:
+ *                   type: integer
+ *                   description: Total number of teachers
+ *                   example: 25
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: integer
+ *                         example: 1
+ *                       employee_id:
+ *                         type: string
+ *                         example: "EMP001"
+ *                       subject:
+ *                         type: string
+ *                         example: "Mathematics"
+ *                       qualification:
+ *                         type: string
+ *                         example: "M.Sc. Mathematics"
+ *                       experience_years:
+ *                         type: integer
+ *                         example: 5
+ *                       created_at:
+ *                         type: string
+ *                         format: date-time
+ *                         example: "2024-01-15T10:30:00Z"
+ *                       name:
+ *                         type: string
+ *                         example: "John Smith"
+ *                       email:
+ *                         type: string
+ *                         example: "john.smith@school.com"
+ *                       phone:
+ *                         type: string
+ *                         nullable: true
+ *                         example: "+1234567890"
+ *                       address:
+ *                         type: string
+ *                         nullable: true
+ *                         example: "123 Teacher St, City, State"
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin required)
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Get all teachers
 // @route   GET /api/teachers
 // @access  Private (Admin)
@@ -41,6 +110,76 @@ router.get('/', protect, authorize('admin'), async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/teachers/{id}:
+ *   get:
+ *     summary: Get teacher by ID
+ *     description: Retrieves a specific teacher's information by ID. Teachers can only access their own data unless they are admin.
+ *     tags: [Teachers]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Teacher ID
+ *         example: 1
+ *     responses:
+ *       200:
+ *         description: Successfully retrieved teacher information
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                       example: 1
+ *                     employee_id:
+ *                       type: string
+ *                       example: "EMP001"
+ *                     subject:
+ *                       type: string
+ *                       example: "Mathematics"
+ *                     qualification:
+ *                       type: string
+ *                       example: "M.Sc. Mathematics"
+ *                     experience_years:
+ *                       type: integer
+ *                       example: 5
+ *                     created_at:
+ *                       type: string
+ *                       format: date-time
+ *                     name:
+ *                       type: string
+ *                       example: "John Smith"
+ *                     email:
+ *                       type: string
+ *                       example: "john.smith@school.com"
+ *                     phone:
+ *                       type: string
+ *                       nullable: true
+ *                     address:
+ *                       type: string
+ *                       nullable: true
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Not authorized to access this teacher data
+ *       404:
+ *         description: Teacher not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Get single teacher
 // @route   GET /api/teachers/:id
 // @access  Private
@@ -105,6 +244,95 @@ router.get('/:id', protect, async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/teachers:
+ *   post:
+ *     summary: Create a new teacher
+ *     description: Creates a new teacher profile linked to an existing user account (admin only)
+ *     tags: [Teachers]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - user_id
+ *               - employee_id
+ *               - subject
+ *               - qualification
+ *               - experience_years
+ *             properties:
+ *               user_id:
+ *                 type: integer
+ *                 description: ID of the user account to link to this teacher profile
+ *                 example: 2
+ *               employee_id:
+ *                 type: string
+ *                 description: Unique employee identifier
+ *                 example: "EMP001"
+ *               subject:
+ *                 type: string
+ *                 description: Primary subject taught by the teacher
+ *                 example: "Mathematics"
+ *               qualification:
+ *                 type: string
+ *                 description: Teacher's educational qualification
+ *                 example: "M.Sc. Mathematics"
+ *               experience_years:
+ *                 type: integer
+ *                 minimum: 0
+ *                 description: Years of teaching experience
+ *                 example: 5
+ *     responses:
+ *       201:
+ *         description: Teacher created successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                       example: 1
+ *                     user_id:
+ *                       type: integer
+ *                       example: 2
+ *                     employee_id:
+ *                       type: string
+ *                       example: "EMP001"
+ *                     subject:
+ *                       type: string
+ *                       example: "Mathematics"
+ *                     qualification:
+ *                       type: string
+ *                       example: "M.Sc. Mathematics"
+ *                     experience_years:
+ *                       type: integer
+ *                       example: 5
+ *                     created_at:
+ *                       type: string
+ *                       format: date-time
+ *       400:
+ *         description: Bad request - validation errors or user already has teacher profile
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin required)
+ *       404:
+ *         description: User not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Create teacher
 // @route   POST /api/teachers
 // @access  Private (Admin only)
@@ -215,6 +443,89 @@ router.post('/', protect, authorize('admin'), [
   }
 });
 
+/**
+ * @swagger
+ * /api/teachers/{id}:
+ *   put:
+ *     summary: Update teacher information
+ *     description: Updates a teacher's profile information (admin and teacher access)
+ *     tags: [Teachers]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Teacher ID
+ *         example: 1
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               subject:
+ *                 type: string
+ *                 description: Primary subject taught by the teacher
+ *                 example: "Physics"
+ *               qualification:
+ *                 type: string
+ *                 description: Teacher's educational qualification
+ *                 example: "M.Sc. Physics"
+ *               experience_years:
+ *                 type: integer
+ *                 minimum: 0
+ *                 description: Years of teaching experience
+ *                 example: 7
+ *     responses:
+ *       200:
+ *         description: Teacher updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: integer
+ *                       example: 1
+ *                     user_id:
+ *                       type: integer
+ *                       example: 2
+ *                     employee_id:
+ *                       type: string
+ *                       example: "EMP001"
+ *                     subject:
+ *                       type: string
+ *                       example: "Physics"
+ *                     qualification:
+ *                       type: string
+ *                       example: "M.Sc. Physics"
+ *                     experience_years:
+ *                       type: integer
+ *                       example: 7
+ *                     created_at:
+ *                       type: string
+ *                       format: date-time
+ *       400:
+ *         description: Bad request - validation errors or no fields to update
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions
+ *       404:
+ *         description: Teacher not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Update teacher
 // @route   PUT /api/teachers/:id
 // @access  Private (Admin, Teacher)
@@ -314,6 +625,46 @@ router.put('/:id', protect, authorize('admin', 'teacher'), [
   }
 });
 
+/**
+ * @swagger
+ * /api/teachers/{id}:
+ *   delete:
+ *     summary: Delete teacher
+ *     description: Permanently deletes a teacher profile from the system (admin only)
+ *     tags: [Teachers]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Teacher ID to delete
+ *         example: 1
+ *     responses:
+ *       200:
+ *         description: Teacher deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: "Teacher deleted successfully"
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       403:
+ *         description: Forbidden - Insufficient permissions (admin required)
+ *       404:
+ *         description: Teacher not found
+ *       500:
+ *         description: Internal server error
+ */
 // @desc    Delete teacher
 // @route   DELETE /api/teachers/:id
 // @access  Private (Admin only)
