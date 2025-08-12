@@ -1,17 +1,20 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useToast } from "@/hooks/use-toast"
+import { apiClient } from "@/lib/api"
 import {
-  CreditCard,
   DollarSign,
   TrendingUp,
   AlertCircle,
   CheckCircle,
   Clock,
-  Download,
-  Search,
-  Filter,
+  Eye,
+  Check,
+  X,
+  UserCheck,
+  RefreshCw,
+  Edit,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -28,304 +31,292 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-
-const feeRecords = [
-  {
-    id: 1,
-    student: "John Smith",
-    class: "Grade 10A",
-    totalFee: 2500,
-    paidAmount: 2500,
-    pendingAmount: 0,
-    status: "Paid",
-    dueDate: "2024-01-15",
-    lastPayment: "2024-01-10",
-    avatar: "/placeholder.svg?height=32&width=32",
-  },
-  {
-    id: 2,
-    student: "Sarah Johnson",
-    class: "Grade 9B",
-    totalFee: 2300,
-    paidAmount: 1500,
-    pendingAmount: 800,
-    status: "Partial",
-    dueDate: "2024-01-20",
-    lastPayment: "2024-01-05",
-    avatar: "/placeholder.svg?height=32&width=32",
-  },
-  {
-    id: 3,
-    student: "Michael Brown",
-    class: "Grade 11C",
-    totalFee: 2700,
-    paidAmount: 0,
-    pendingAmount: 2700,
-    status: "Pending",
-    dueDate: "2024-01-25",
-    lastPayment: null,
-    avatar: "/placeholder.svg?height=32&width=32",
-  },
-  {
-    id: 4,
-    student: "Emily Davis",
-    class: "Grade 8A",
-    totalFee: 2200,
-    paidAmount: 2200,
-    pendingAmount: 0,
-    status: "Paid",
-    dueDate: "2024-01-18",
-    lastPayment: "2024-01-15",
-    avatar: "/placeholder.svg?height=32&width=32",
-  },
-]
-
-const recentTransactions = [
-  { id: 1, student: "John Smith", amount: 2500, method: "Bank Transfer", date: "2024-01-10", status: "Completed" },
-  { id: 2, student: "Emily Davis", amount: 2200, method: "Credit Card", date: "2024-01-15", status: "Completed" },
-  { id: 3, student: "Sarah Johnson", amount: 1500, method: "Cash", date: "2024-01-05", status: "Completed" },
-]
+import { useAuth } from '@/hooks/useAuth';
 
 export function FeesContent() {
+  const { user, token: authToken } = useAuth();
   const { toast } = useToast()
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
-  const [isExportingReport, setIsExportingReport] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [feeData, setFeeData] = useState<any>(null)
+  const [feeRecords, setFeeRecords] = useState<any[]>([])
+  const [pendingApprovals, setPendingApprovals] = useState<any[]>([])
+  const [currentPage, setCurrentPage] = useState(1)
+  const [showApprovalsDialog, setShowApprovalsDialog] = useState(false)
+  const [processingApproval, setProcessingApproval] = useState<number | null>(null)
+  const [rejectionReason, setRejectionReason] = useState("")
+  const [showRejectionDialog, setShowRejectionDialog] = useState(false)
+  const [selectedPayment, setSelectedPayment] = useState<any>(null)
 
-  const filteredRecords = feeRecords.filter((record) => {
-    const matchesSearch =
-      record.student.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      record.class.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesStatus = statusFilter === "all" || record.status.toLowerCase() === statusFilter
-
-    return matchesSearch && matchesStatus
-  })
-
-  const getStatusBadge = (status: string) => {
-    switch (status.toLowerCase()) {
-      case "paid":
-        return (
-          <Badge variant="default" className="flex items-center gap-1">
-            <CheckCircle className="h-3 w-3" />
-            Paid
-          </Badge>
-        )
-      case "partial":
-        return (
-          <Badge variant="secondary" className="flex items-center gap-1">
-            <Clock className="h-3 w-3" />
-            Partial
-          </Badge>
-        )
-      case "pending":
-        return (
-          <Badge variant="destructive" className="flex items-center gap-1">
-            <AlertCircle className="h-3 w-3" />
-            Pending
-          </Badge>
-        )
-      default:
-        return <Badge variant="outline">{status}</Badge>
-    }
-  }
-
-  const totalRevenue = feeRecords.reduce((sum, record) => sum + record.paidAmount, 0)
-  const totalPending = feeRecords.reduce((sum, record) => sum + record.pendingAmount, 0)
-  const collectionRate = (totalRevenue / (totalRevenue + totalPending)) * 100
-
-  // Export functions
-  const exportFeeReport = async () => {
-    setIsExportingReport(true)
-    
+  // Fetch fee data from database
+  const fetchFeeData = async () => {
+    setLoading(true);
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 2000))
-      
-      // Generate comprehensive fee report
-      const reportData = {
-        exportDate: new Date().toISOString(),
-        summary: {
-          totalRevenue: totalRevenue,
-          totalPending: totalPending,
-          collectionRate: collectionRate,
-          totalStudents: feeRecords.length,
-          paidStudents: feeRecords.filter(r => r.status === "Paid").length,
-          partialStudents: feeRecords.filter(r => r.status === "Partial").length,
-          pendingStudents: feeRecords.filter(r => r.status === "Pending").length,
-          overduePayments: 3,
-        },
-        feeRecords: feeRecords,
-        recentTransactions: recentTransactions,
-        filteredRecords: filteredRecords,
-        filters: {
-          searchTerm: searchTerm,
-          statusFilter: statusFilter,
-        }
+      // Check if user is admin
+      if (!user || user.role !== 'admin') {
+        console.error('User is not admin:', user?.role)
+        toast({
+          title: "Access Denied",
+          description: "You must be logged in as an admin to access fee data.",
+          variant: "destructive",
+        })
+        return
       }
       
-      // Generate CSV data for fee report export
-      const headers = [
-        "Student Name",
-        "Class",
-        "Total Fee",
-        "Paid Amount",
-        "Pending Amount",
-        "Status",
-        "Due Date",
-        "Last Payment",
-        "Payment Percentage"
-      ]
+      // Get token from useAuth or localStorage
+      const token = authToken || localStorage.getItem('authToken');
+      
+      if (!token) {
+        console.error('No authentication token found')
+        toast({
+          title: "Authentication Required",
+          description: "Please log in as admin to access fee data.",
+          variant: "destructive",
+        })
+        return
+      }
+      
+      // Ensure the API client has the token
+      apiClient.setToken(token)
+      
+      // Fetch fee data from the database
+      const [overviewRes, recordsRes, approvalsRes] = await Promise.all([
+        apiClient.getFeeOverview(),
+        apiClient.getFeeRecords({ 
+          search: searchTerm || undefined, 
+          status: statusFilter === 'all' ? undefined : statusFilter,
+          page: currentPage,
+          limit: 10
+        }),
+        apiClient.getPendingPaymentApprovals()
+      ]);
 
-      const rows = feeRecords.map(record => [
-        record.student,
-        record.class,
-        record.totalFee.toString(),
-        record.paidAmount.toString(),
-        record.pendingAmount.toString(),
-        record.status,
-        new Date(record.dueDate).toLocaleDateString(),
-        record.lastPayment ? new Date(record.lastPayment).toLocaleDateString() : "Never",
-        ((record.paidAmount / record.totalFee) * 100).toFixed(1) + "%"
-      ])
-
-      const csvData = [headers, ...rows]
-      const csvContent = csvData.map(row => row.join(',')).join('\n')
-      
-      // Download CSV file
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-      const link = document.createElement('a')
-      const url = URL.createObjectURL(blob)
-      link.setAttribute('href', url)
-      link.setAttribute('download', `fee_report_${new Date().toISOString().split('T')[0]}.csv`)
-      link.style.visibility = 'hidden'
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
-      
-      // In a real app, this would also generate a PDF report
-      console.log("Fee report generated:", reportData)
-      
-      toast({
-        title: "Fee Report Exported Successfully",
-        description: `Comprehensive fee report has been downloaded with ${feeRecords.length} student records.`,
-      })
-      
+      if (overviewRes.success && recordsRes.success && approvalsRes.success) {
+        setFeeData(overviewRes.data || {})
+        setFeeRecords(recordsRes.data?.records || [])
+        setPendingApprovals(approvalsRes.data || [])
+      } else {
+        throw new Error(`Failed to fetch fee data: ${!overviewRes.success ? overviewRes.error : !recordsRes.success ? recordsRes.error : approvalsRes.error}`)
+      }
     } catch (error) {
+      console.error('Error fetching fee data:', error)
       toast({
-        title: "Export Failed",
-        description: "Failed to export fee report. Please try again.",
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to load fee data. Please try again.",
         variant: "destructive",
       })
     } finally {
-      setIsExportingReport(false)
+      setLoading(false)
     }
   }
 
+  // Fetch fee data on component mount and when dependencies change
+  useEffect(() => {
+    fetchFeeData()
+  }, [searchTerm, statusFilter, currentPage])
+
+  // Handle payment approval
+  const handlePaymentApproval = async (paymentId: number, action: 'approve' | 'reject', rejectionReason?: string) => {
+    try {
+      setProcessingApproval(paymentId)
+      const res = await apiClient.approvePayment(paymentId, action, rejectionReason)
+      
+      if (res.success) {
+        toast({
+          title: "Success",
+          description: `Payment ${action}d successfully`,
+        })
+        
+        // Refresh data
+        const [overviewRes, recordsRes, approvalsRes] = await Promise.all([
+          apiClient.getFeeOverview(),
+          apiClient.getFeeRecords({ 
+            search: searchTerm || undefined, 
+            status: statusFilter === 'all' ? undefined : statusFilter,
+            page: currentPage,
+            limit: 10
+          }),
+          apiClient.getPendingPaymentApprovals()
+        ])
+        
+        if (overviewRes.success && recordsRes.success && approvalsRes.success) {
+          setFeeData(overviewRes.data)
+          setFeeRecords(recordsRes.data?.records || [])
+          setPendingApprovals(approvalsRes.data || [])
+        }
+
+        // Close dialogs
+        setShowRejectionDialog(false)
+        setShowApprovalsDialog(false)
+        setRejectionReason("")
+        setSelectedPayment(null)
+      } else {
+        throw new Error(res.error || 'Approval failed')
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : 'Please try again',
+        variant: "destructive",
+      })
+    } finally {
+      setProcessingApproval(null)
+    }
+  }
+
+  // Helper functions
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-ET', {
+      style: 'currency',
+      currency: 'ETB',
+      minimumFractionDigits: 0,
+    }).format(amount)
+  }
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('en-ET')
+  }
+
+  // Show loading if checking auth state
+  if (!user || user.role !== 'admin') {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p>Checking authentication...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p>Loading fee data...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!feeData) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-muted-foreground">No fee data available</p>
+      </div>
+    )
+  }
+
   return (
-    <>
-      {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+    <div className="space-y-6">
+      {/* Overview Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">${totalRevenue.toLocaleString()}</div>
+            <div className="text-2xl font-bold">{formatCurrency(feeData.overview.totalCollected)}</div>
             <p className="text-xs text-muted-foreground flex items-center gap-1">
               <TrendingUp className="h-3 w-3 text-green-600" />
-              +12% from last month
+              Collection rate: {feeData.overview.collectionRate}%
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Pending Fees</CardTitle>
+            <CardTitle className="text-sm font-medium">Pending Amount</CardTitle>
             <AlertCircle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">${totalPending.toLocaleString()}</div>
+            <div className="text-2xl font-bold">{formatCurrency(feeData.overview.totalPending)}</div>
+            <p className="text-xs text-muted-foreground">From {feeData.overview.pendingStudents} students</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Pending Approvals</CardTitle>
+            <UserCheck className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{feeData.overview.pendingApprovals}</div>
             <p className="text-xs text-muted-foreground">
-              {feeRecords.filter((r) => r.status !== "Paid").length} students
+              <Button 
+                variant="link" 
+                className="p-0 h-auto text-xs text-blue-600"
+                onClick={() => setShowApprovalsDialog(true)}
+              >
+                Review payments
+              </Button>
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Collection Rate</CardTitle>
+            <CardTitle className="text-sm font-medium">Fully Paid</CardTitle>
             <CheckCircle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{collectionRate.toFixed(1)}%</div>
-            <p className="text-xs text-muted-foreground">Above target of 85%</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Overdue Payments</CardTitle>
-            <Clock className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">3</div>
-            <p className="text-xs text-muted-foreground">Require immediate attention</p>
+            <div className="text-2xl font-bold">{feeData.overview.fullyPaidStudents}</div>
+            <p className="text-xs text-muted-foreground">Students completed payment</p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Fee Management */}
+      {/* Fee Records Table */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="flex items-center gap-2">
-                <CreditCard className="h-5 w-5" />
-                Fee Management
-              </CardTitle>
-              <CardDescription>Track and manage student fee payments</CardDescription>
+              <CardTitle>Fee Management</CardTitle>
+              <CardDescription>Manage student fees and parent payments</CardDescription>
             </div>
-            <div className="flex gap-2">
-              <Button 
+            <div className="flex items-center gap-2">
+              <Button
                 variant="outline"
-                onClick={exportFeeReport}
-                disabled={isExportingReport}
+                size="sm"
+                onClick={() => fetchFeeData()}
+                disabled={loading}
               >
-                <Download className="mr-2 h-4 w-4" />
-                {isExportingReport ? "Exporting..." : "Export Report"}
+                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                Refresh
+              </Button>
+              <Button onClick={() => setShowApprovalsDialog(true)}>
+                <UserCheck className="h-4 w-4 mr-2" />
+                Payment Approvals ({feeData.overview?.pendingApprovals || 0})
               </Button>
             </div>
           </div>
         </CardHeader>
         <CardContent>
-          {/* Filters */}
-          <div className="flex items-center gap-4 mb-6">
-            <div className="relative flex-1">
-              <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+          {/* Search and Filter Controls */}
+          <div className="flex flex-col sm:flex-row gap-4 mb-6">
+            <div className="flex-1">
               <Input
-                placeholder="Search students..."
+                placeholder="Search by student name, parent name, or roll number..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-8"
+                className="max-w-sm"
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[150px]">
-                <SelectValue placeholder="Status" />
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="paid">Paid</SelectItem>
-                <SelectItem value="partial">Partial</SelectItem>
+                <SelectItem value="all">All Statuses</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="partial">Partial</SelectItem>
+                <SelectItem value="paid">Paid</SelectItem>
+                <SelectItem value="overdue">Overdue</SelectItem>
               </SelectContent>
             </Select>
-            <Button variant="outline">
-              <Filter className="mr-2 h-4 w-4" />
-              More Filters
-            </Button>
           </div>
 
           {/* Fee Records Table */}
@@ -334,103 +325,284 @@ export function FeesContent() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Student</TableHead>
-                  <TableHead>Total Fee</TableHead>
+                  <TableHead>Parent</TableHead>
+                  <TableHead>Class</TableHead>
+                  <TableHead>Fee Amount</TableHead>
                   <TableHead>Paid Amount</TableHead>
-                  <TableHead>Pending</TableHead>
+                  <TableHead>Pending Amount</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Due Date</TableHead>
-                  <TableHead>Last Payment</TableHead>
+                  <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredRecords.map((record) => (
-                  <TableRow key={record.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <Avatar className="h-8 w-8">
-                          <AvatarImage src={record.avatar || "/placeholder.svg"} alt={record.student} />
-                          <AvatarFallback>
-                            {record.student
-                              .split(" ")
-                              .map((n) => n[0])
-                              .join("")}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <div className="font-medium">{record.student}</div>
-                          <div className="text-sm text-muted-foreground">{record.class}</div>
-                        </div>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="text-center py-8">
+                      <div className="flex items-center justify-center">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                        <span className="ml-2">Loading fee records...</span>
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <span className="font-medium">${record.totalFee.toLocaleString()}</span>
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-green-600 font-medium">${record.paidAmount.toLocaleString()}</span>
-                    </TableCell>
-                    <TableCell>
-                      {record.pendingAmount > 0 ? (
-                        <span className="text-red-600 font-medium">${record.pendingAmount.toLocaleString()}</span>
-                      ) : (
-                        <span className="text-muted-foreground">$0</span>
-                      )}
-                    </TableCell>
-                    <TableCell>{getStatusBadge(record.status)}</TableCell>
-                    <TableCell>
-                      <div className="text-sm">{new Date(record.dueDate).toLocaleDateString()}</div>
-                    </TableCell>
-                    <TableCell>
-                      {record.lastPayment ? (
-                        <div className="text-sm text-muted-foreground">
-                          {new Date(record.lastPayment).toLocaleDateString()}
-                        </div>
-                      ) : (
-                        <span className="text-muted-foreground">Never</span>
-                      )}
+                  </TableRow>
+                ) : feeRecords.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+                      No fee records found
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  feeRecords.map((record: any) => (
+                    <TableRow key={record.id}>
+                      <TableCell>
+                        <div className="flex items-center space-x-3">
+                          <Avatar className="h-8 w-8">
+                            <AvatarImage src="/placeholder.svg" />
+                            <AvatarFallback>{record.student_name?.charAt(0) || 'S'}</AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <div className="font-medium">{record.student_name || 'Unknown Student'}</div>
+                            <div className="text-sm text-muted-foreground">{record.student_email || 'N/A'}</div>
+                            <div className="text-xs text-muted-foreground">Roll: {record.roll_number || 'N/A'}</div>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div>
+                          <div className="font-medium">{record.parent_name || 'No Parent'}</div>
+                          <div className="text-sm text-muted-foreground">{record.parent_email || 'N/A'}</div>
+                          <div className="text-xs text-muted-foreground">{record.parent_phone || 'N/A'}</div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div>
+                          <div className="font-medium">{record.class_name || 'N/A'}</div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-right">
+                          <div className="font-medium">{formatCurrency(record.final_fee_amount || 0)}</div>
+                          {record.discount_amount > 0 && (
+                            <div className="text-xs text-muted-foreground">
+                              Discount: {formatCurrency(record.discount_amount)}
+                            </div>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-right">
+                          <div className="font-medium text-green-600">{formatCurrency(record.paid_amount || 0)}</div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-right">
+                          <div className="font-medium text-orange-600">{formatCurrency(record.pending_amount || 0)}</div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={
+                          record.status === 'paid' ? 'default' :
+                          record.status === 'partial' ? 'secondary' :
+                          record.status === 'overdue' ? 'destructive' :
+                          'outline'
+                        }>
+                          {record.status || 'pending'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-sm">
+                          {record.due_date ? formatDate(record.due_date) : 'N/A'}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              // Handle view details
+                              console.log('View details for:', record.id)
+                            }}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              // Handle edit
+                              console.log('Edit record:', record.id)
+                            }}
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </div>
+
+          {/* Pagination */}
+          {feeData.pagination && feeData.pagination.pages > 1 && (
+            <div className="flex items-center justify-between mt-6">
+              <div className="text-sm text-muted-foreground">
+                Showing {((currentPage - 1) * 10) + 1} to {Math.min(currentPage * 10, feeData.pagination.total)} of {feeData.pagination.total} results
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                  disabled={currentPage === 1}
+                >
+                  Previous
+                </Button>
+                <span className="text-sm">
+                  Page {currentPage} of {feeData.pagination.pages}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage(prev => Math.min(feeData.pagination.pages, prev + 1))}
+                  disabled={currentPage === feeData.pagination.pages}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Recent Transactions */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CheckCircle className="h-5 w-5" />
-            Recent Transactions
-          </CardTitle>
-          <CardDescription>Latest fee payments received</CardDescription>
-        </CardHeader>
-        <CardContent>
+      {/* Payment Approvals Dialog */}
+      <Dialog open={showApprovalsDialog} onOpenChange={setShowApprovalsDialog}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Pending Payment Approvals</DialogTitle>
+            <DialogDescription>
+              Review and approve or reject payment submissions from parents
+            </DialogDescription>
+          </DialogHeader>
+          
           <div className="space-y-4">
-            {recentTransactions.map((transaction) => (
-              <div key={transaction.id} className="flex items-center justify-between p-4 border rounded-lg">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-full bg-green-100 dark:bg-green-900 flex items-center justify-center">
-                    <CheckCircle className="h-5 w-5 text-green-600" />
-                  </div>
-                  <div>
-                    <p className="font-medium">{transaction.student}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {transaction.method} • {new Date(transaction.date).toLocaleDateString()}
-                    </p>
+            {pendingApprovals.length === 0 ? (
+              <p className="text-center text-muted-foreground py-8">No pending approvals</p>
+            ) : (
+              pendingApprovals.map((payment) => (
+                <div key={payment.id} className="border rounded-lg p-4">
+                  <div className="flex justify-between items-start">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-4">
+                        <div>
+                          <p className="font-medium">{payment.student_name || 'Unknown Student'}</p>
+                          <p className="text-sm text-muted-foreground">{payment.class_name || 'N/A'} • {payment.roll_number || 'N/A'}</p>
+                        </div>
+                        <div>
+                          <p className="font-medium">{payment.parent_name || 'No Parent'}</p>
+                          <p className="text-sm text-muted-foreground">{payment.parent_email || 'N/A'}</p>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <span className="text-muted-foreground">Amount: </span>
+                          <span className="font-medium">{formatCurrency(payment.amount || 0)}</span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground">Method: </span>
+                          <span className="font-medium">{payment.payment_method || 'Unknown'}</span>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground">Date: </span>
+                          <span className="font-medium">{payment.payment_date ? formatDate(payment.payment_date) : 'N/A'}</span>
+                        </div>
+                      </div>
+                      {payment.transaction_id && (
+                        <div className="text-sm">
+                          <span className="text-muted-foreground">Transaction ID: </span>
+                          <span className="font-medium">{payment.transaction_id}</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => handlePaymentApproval(payment.id, 'approve')}
+                        disabled={processingApproval === payment.id}
+                      >
+                        <Check className="h-4 w-4 mr-1" />
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => {
+                          setSelectedPayment(payment)
+                          setShowRejectionDialog(true)
+                        }}
+                        disabled={processingApproval === payment.id}
+                      >
+                        <X className="h-4 w-4 mr-1" />
+                        Reject
+                      </Button>
+                    </div>
                   </div>
                 </div>
-                <div className="text-right">
-                  <p className="font-medium text-green-600">+${transaction.amount.toLocaleString()}</p>
-                  <Badge variant="default" className="text-xs">
-                    {transaction.status}
-                  </Badge>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
-        </CardContent>
-      </Card>
-    </>
+        </DialogContent>
+      </Dialog>
+
+      {/* Rejection Reason Dialog */}
+      <Dialog open={showRejectionDialog} onOpenChange={setShowRejectionDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reject Payment</DialogTitle>
+            <DialogDescription>
+              Please provide a reason for rejecting this payment
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="rejection-reason">Rejection Reason</Label>
+              <Textarea
+                id="rejection-reason"
+                placeholder="Enter reason for rejection..."
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+              />
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowRejectionDialog(false)
+                setRejectionReason("")
+                setSelectedPayment(null)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (selectedPayment && rejectionReason.trim()) {
+                  handlePaymentApproval(selectedPayment.id, 'reject', rejectionReason)
+                }
+              }}
+              disabled={!rejectionReason.trim() || processingApproval === selectedPayment?.id}
+            >
+              Reject Payment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }

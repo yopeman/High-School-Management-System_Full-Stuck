@@ -25,6 +25,8 @@ const announcementRoutes = require('./routes/announcements');
 const settingsRoutes = require('./routes/settings');
 const registrationRoutes = require('./routes/registrations');
 const analyticsRoutes = require('./routes/analytics');
+const academicRoutes = require('./routes/academic');
+const feeRoutes = require('./routes/fees');
 
 // Import middleware
 const { errorHandler } = require('./middleware/errorHandler');
@@ -131,6 +133,8 @@ app.use('/api/announcements', announcementRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/registrations', registrationRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/academic', academicRoutes);
+app.use('/api/fees', feeRoutes);
 
 // Error handling middleware
 app.use(notFound);

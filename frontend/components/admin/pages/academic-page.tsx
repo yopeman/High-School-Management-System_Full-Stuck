@@ -1,7 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useToast } from "@/hooks/use-toast"
+import { apiClient } from "@/lib/api"
 import {
   GraduationCap,
   TrendingUp,
@@ -206,6 +207,40 @@ export function AcademicContent() {
   const [selectedTerm, setSelectedTerm] = useState("current")
   const [isExportingGrades, setIsExportingGrades] = useState(false)
   const [showStudentsAtRiskDialog, setShowStudentsAtRiskDialog] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [academicData, setAcademicData] = useState<any>(null)
+  const [chartData, setChartData] = useState<any[]>([])
+
+  // Fetch academic overview data
+  useEffect(() => {
+    const fetchAcademicData = async () => {
+      try {
+        setLoading(true)
+        const [overviewRes, chartRes] = await Promise.all([
+          apiClient.getAcademicOverview(),
+          apiClient.getSubjectPerformanceChart()
+        ])
+
+        if (overviewRes.success && chartRes.success) {
+          setAcademicData(overviewRes.data)
+          setChartData(chartRes.data || [])
+        } else {
+          throw new Error('Failed to fetch academic data')
+        }
+      } catch (error) {
+        console.error('Error fetching academic data:', error)
+        toast({
+          title: "Error",
+          description: "Failed to load academic data. Please try again.",
+          variant: "destructive",
+        })
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchAcademicData()
+  }, [])
 
   const getTrendIcon = (trend: string) => {
     switch (trend) {
@@ -226,13 +261,6 @@ export function AcademicContent() {
 
   // Subject Performance Chart Component
   const SubjectPerformanceChart = () => {
-    const chartData = classPerformance.map(subject => ({
-      subject: subject.subject,
-      average: subject.average,
-      highest: subject.highest,
-      lowest: subject.lowest,
-      passRate: subject.passRate,
-    }))
 
     return (
       <ResponsiveContainer width="100%" height={300}>
@@ -340,6 +368,25 @@ export function AcademicContent() {
     }
   }
 
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p>Loading academic data...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!academicData) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-muted-foreground">No academic data available</p>
+      </div>
+    )
+  }
+
   return (
     <>
       {/* Stats Cards */}
@@ -350,21 +397,21 @@ export function AcademicContent() {
             <GraduationCap className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">3.6</div>
+            <div className="text-2xl font-bold">{Math.round(academicData.overview.overallAverage * 4.0 / 100 * 10) / 10}</div>
             <p className="text-xs text-muted-foreground flex items-center gap-1">
               <TrendingUp className="h-3 w-3 text-green-600" />
-              +0.2 from last term
+              Based on {academicData.overview.totalStudents} students
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Pass Rate</CardTitle>
-            <Award className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-medium">Total Assessments</CardTitle>
+            <BookOpen className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">91.2%</div>
-            <p className="text-xs text-muted-foreground">Above target of 85%</p>
+            <div className="text-2xl font-bold">{academicData.overview.totalAssessments.toLocaleString()}</div>
+            <p className="text-xs text-muted-foreground">Total assessments given</p>
           </CardContent>
         </Card>
         <Card>
@@ -373,7 +420,7 @@ export function AcademicContent() {
             <Star className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">24</div>
+            <div className="text-2xl font-bold">{academicData.overview.excellentStudents}</div>
             <p className="text-xs text-muted-foreground">Students with GPA ≥ 3.5</p>
           </CardContent>
         </Card>
@@ -383,7 +430,7 @@ export function AcademicContent() {
             <Target className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">8</div>
+            <div className="text-2xl font-bold">{academicData.overview.atRiskStudents}</div>
             <p className="text-xs text-muted-foreground">Students below 2.5 GPA</p>
           </CardContent>
         </Card>

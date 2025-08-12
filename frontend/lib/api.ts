@@ -605,6 +605,260 @@ class ApiClient {
       alerts: Array<{ id: string; student: string; class: string; attendanceRate: number; consecutiveAbsences: number; lastAbsent: string; totalAbsences: number; totalLates: number; totalPresent: number }>;
     }>('/analytics/attendance');
   }
+
+  // Academic Overview methods
+  async getAcademicOverview(): Promise<ApiResponse<{
+    overview: {
+      totalStudents: number;
+      overallAverage: number;
+      totalAssessments: number;
+      subjectsTaught: number;
+      excellentStudents: number;
+      atRiskStudents: number;
+    };
+    performanceDistribution: Array<{
+      performance_level: string;
+      student_count: number;
+    }>;
+    topPerformers: Array<{
+      student_name: string;
+      roll_number: string;
+      class_name: string;
+      grade: string;
+      gpa_percentage: number;
+      gpa_4_scale: number;
+      total_assessments: number;
+    }>;
+    studentsAtRisk: Array<{
+      id: number;
+      student_name: string;
+      roll_number: string;
+      class_name: string;
+      grade: string;
+      gpa_percentage: number;
+      gpa_4_scale: number;
+      total_assessments: number;
+      attendance_rate: number;
+    }>;
+    subjectPerformance: Array<{
+      subject_name: string;
+      subject_code: string;
+      average_score: number;
+      highest_score: number;
+      lowest_score: number;
+      students_enrolled: number;
+      total_assessments: number;
+      pass_rate: number;
+    }>;
+    assignmentStats: {
+      total_assignments: number;
+      upcoming_assignments: number;
+      past_due_assignments: number;
+    };
+    classPerformance: Array<{
+      class_name: string;
+      grade: string;
+      student_count: number;
+      class_average: number;
+      total_assessments: number;
+    }>;
+  }>> {
+    return this.request('/academic/overview');
+  }
+
+  async getStudentAcademicDetails(studentId: number): Promise<ApiResponse<{
+    student: {
+      id: number;
+      student_name: string;
+      roll_number: string;
+      class_name: string;
+      grade: string;
+      date_of_birth: string;
+      gender: string;
+    };
+    overallGPA: number;
+    subjectGrades: Array<{
+      subject_name: string;
+      subject_code: string;
+      average_score: number;
+      highest_score: number;
+      lowest_score: number;
+      assessment_count: number;
+      letter_grade: string;
+    }>;
+    recentGrades: Array<{
+      assessment_name: string;
+      assessment_type: string;
+      score: number;
+      max_score: number;
+      percentage: number;
+      created_at: string;
+      subject_name: string;
+    }>;
+    attendanceSummary: Array<{
+      status: string;
+      count: number;
+    }>;
+  }>> {
+    return this.request(`/academic/student/${studentId}`);
+  }
+
+  async getSubjectPerformanceChart(): Promise<ApiResponse<Array<{
+    subject: string;
+    average: number;
+    highest: number;
+    lowest: number;
+    passRate: number;
+  }>>> {
+    return this.request('/academic/subject-performance');
+  }
+
+  // Fee Management methods
+  async getFeeOverview(): Promise<ApiResponse<{
+    overview: {
+      totalStudents: number;
+      totalExpectedRevenue: number;
+      totalCollected: number;
+      totalPending: number;
+      collectionRate: number;
+      fullyPaidStudents: number;
+      partialPaidStudents: number;
+      pendingStudents: number;
+      overdueStudents: number;
+      pendingApprovals: number;
+    };
+    recentTransactions: Array<{
+      id: number;
+      amount: number;
+      payment_method: string;
+      payment_date: string;
+      status: string;
+      approval_status: string;
+      receipt_number: string;
+      student_name: string;
+      parent_name: string;
+      class_name: string;
+    }>;
+  }>> {
+    return this.request('/fees/overview');
+  }
+
+  async getFeeRecords(params: {
+    search?: string;
+    status?: string;
+    page?: number;
+    limit?: number;
+  } = {}): Promise<ApiResponse<{
+    records: Array<{
+      id: number;
+      student_id: number;
+      student_name: string;
+      student_email: string;
+      parent_name: string;
+      parent_email: string;
+      parent_phone: string;
+      roll_number: string;
+      class_name: string;
+      grade: string;
+      total_fee_amount: number;
+      discount_amount: number;
+      final_fee_amount: number;
+      paid_amount: number;
+      pending_amount: number;
+      due_date: string;
+      status: string;
+      last_payment_date: string | null;
+    }>;
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      pages: number;
+    };
+  }>> {
+    const queryParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined) {
+        queryParams.append(key, value.toString());
+      }
+    });
+    
+    return this.request(`/fees/records?${queryParams.toString()}`);
+  }
+
+  async getPendingPaymentApprovals(): Promise<ApiResponse<Array<{
+    id: number;
+    amount: number;
+    payment_method: string;
+    payment_date: string;
+    transaction_id: string | null;
+    receipt_number: string;
+    notes: string;
+    created_at: string;
+    student_name: string;
+    parent_name: string;
+    parent_email: string;
+    parent_phone: string;
+    roll_number: string;
+    class_name: string;
+    final_fee_amount: number;
+    already_paid: number | null;
+  }>>> {
+    return this.request('/fees/pending-approvals');
+  }
+
+  async approvePayment(paymentId: number, action: 'approve' | 'reject', rejectionReason?: string): Promise<ApiResponse<{
+    message: string;
+  }>> {
+    return this.request(`/fees/payments/${paymentId}/approve`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        action,
+        rejectionReason
+      }),
+    });
+  }
+
+  async getStudentPayments(studentId: number): Promise<ApiResponse<Array<{
+    id: number;
+    amount: number;
+    payment_method: string;
+    payment_date: string;
+    status: string;
+    approval_status: string;
+    transaction_id: string | null;
+    receipt_number: string;
+    notes: string;
+    rejection_reason: string | null;
+    approved_by_name: string | null;
+  }>>> {
+    return this.request(`/fees/student/${studentId}/payments`);
+  }
+
+  // Create payment (Parent only)
+  async createPayment(paymentData: {
+    student_fee_id: number;
+    amount: number;
+    payment_method: 'cash' | 'bank_transfer' | 'credit_card' | 'debit_card' | 'check' | 'online';
+    notes?: string;
+  }): Promise<ApiResponse<{
+    id: number;
+    amount: number;
+    payment_method: string;
+    payment_date: string;
+    status: string;
+    approval_status: string;
+    receipt_number: string;
+    notes: string | null;
+    final_fee_amount: number;
+    student_name: string;
+    parent_name: string;
+  }>> {
+    return this.request('/fees/payments', {
+      method: 'POST',
+      body: JSON.stringify(paymentData),
+    });
+  }
 }
 
 // Create and export the API client instance

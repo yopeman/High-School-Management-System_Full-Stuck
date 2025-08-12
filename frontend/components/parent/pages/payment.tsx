@@ -101,7 +101,20 @@ export function Payment({ selectedStudent, amount, description, onBack, onPaymen
     setErrorMessage("")
 
     try {
-      // Simulate Chapa payment processing
+      // Use the backend API to create payment
+      const paymentData = {
+        student_fee_id: selectedStudent.id, // This should be the actual student_fee_id
+        amount: paymentForm.amount,
+        payment_method: paymentForm.paymentMethod === 'card' ? 'credit_card' : 
+                      paymentForm.paymentMethod === 'mobile_money' ? 'online' : 'bank_transfer',
+        notes: `Payment for ${paymentForm.description} via ${paymentForm.paymentMethod}`
+      };
+
+      // For now, we'll simulate the API call since we need the actual student_fee_id
+      // In a real implementation, you would call:
+      // const response = await apiClient.createPayment(paymentData);
+      
+      // Simulate API call
       await new Promise(resolve => setTimeout(resolve, 3000))
 
       // Generate a mock transaction ID

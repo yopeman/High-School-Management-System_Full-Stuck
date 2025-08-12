@@ -28,15 +28,13 @@ const protect = async (req, res, next) => {
       req.user = rows[0];
       next();
     } catch (error) {
-      console.error(error);
+      console.error('Token verification error:', error);
       return res.status(401).json({
         success: false,
         error: 'Not authorized to access this route'
       });
     }
-  }
-
-  if (!token) {
+  } else {
     return res.status(401).json({
       success: false,
       error: 'Not authorized to access this route'

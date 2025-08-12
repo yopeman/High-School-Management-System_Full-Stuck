@@ -140,7 +140,9 @@ export function AttendanceContent() {
   const getAvailableClasses = () => {
     if (!attendanceData) return []
     const classes = attendanceData.classAttendance.map(cls => cls.class)
-    return ['all', ...classes]
+    // Remove duplicates and ensure unique class names
+    const uniqueClasses = [...new Set(classes)]
+    return ['all', ...uniqueClasses]
   }
 
   // Filter students based on current filters
@@ -532,8 +534,8 @@ export function AttendanceContent() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Classes</SelectItem>
-                  {getAvailableClasses().slice(1).map((cls) => (
-                    <SelectItem key={cls} value={cls}>{cls}</SelectItem>
+                  {getAvailableClasses().slice(1).map((cls, index) => (
+                    <SelectItem key={`${cls}-${index}`} value={cls}>{cls}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
