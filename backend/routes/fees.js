@@ -5,42 +5,6 @@ const { protect, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 
-// Test route to check if router is working
-router.get('/test', (req, res) => {
-  console.log('✅ Test route hit successfully');
-  res.json({ success: true, message: 'Fees router is working' });
-});
-
-// Test route for records without authentication
-router.get('/test-records', async (req, res) => {
-  try {
-    console.log('🔄 Test records route hit');
-    const connection = await pool.getConnection();
-    console.log('✅ Database connection acquired for test');
-    
-    const [feeRecords] = await connection.execute('SELECT COUNT(*) as count FROM student_fees');
-    console.log('✅ Test query successful:', feeRecords[0]);
-    
-    connection.release();
-    console.log('✅ Database connection released for test');
-    
-    res.json({ success: true, count: feeRecords[0].count });
-  } catch (error) {
-    console.error('❌ Test records error:', error);
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
-// Test route for records without authentication - MINIMAL
-router.get('/test-records-minimal', (req, res) => {
-  console.log('🔄 Test records minimal route hit');
-  res.json({ 
-    success: true, 
-    message: 'Test records minimal route working',
-    timestamp: new Date().toISOString()
-  });
-});
-
 // @desc    Get fee overview dashboard data
 // @route   GET /api/fees/overview
 // @access  Private (Admin)
@@ -161,39 +125,140 @@ router.get('/overview', protect, authorize('admin'), async (req, res) => {
 // @access  Private (Admin)
 router.get('/records', protect, authorize('admin'), async (req, res) => {
   try {
-    console.log('🔄 Fee records request received - MINIMAL VERSION');
+    console.log('🔄 Fee records request received');
+    console.log('📋 Query parameters:', req.query);
     
-    // Return minimal test data first
-    const responseData = {
-      success: true,
-      data: {
-        records: [
-          {
-            id: 1,
-            student_id: 1,
-            total_fee_amount: 1000,
-            final_fee_amount: 1000,
-            status: 'pending'
-          }
-        ],
-        pagination: {
-          page: 1,
-          limit: 10,
-          total: 1,
-          pages: 1
-        }
+    const { search, status, page = 1, limit = 10 } = req.query;
+    const offset = (page - 1) * limit;
+    
+    console.log('📊 Processed parameters:', { search, status, page, limit, offset });
+    
+    let whereClause = "";
+    const queryParams = [];
+    
+    // Only add WHERE clause if we have filters
+    if (search || (status && status !== 'all')) {
+      whereClause = "WHERE ";
+      const conditions = [];
+      
+      if (search) {
+        conditions.push("(u_student.name LIKE ? OR u_parent.name LIKE ? OR s.roll_number LIKE ?)");
+        const searchTerm = `%${search}%`;
+        queryParams.push(searchTerm, searchTerm, searchTerm);
       }
-    };
+      
+      if (status && status !== 'all') {
+        if (conditions.length > 0) conditions.push("AND");
+        conditions.push("sf.status = ?");
+        queryParams.push(status);
+      }
+      
+      whereClause += conditions.join(" ");
+    }
     
-    console.log('✅ Sending minimal test response');
-    res.json(responseData);
+    console.log('📋 Where clause:', whereClause);
+    console.log('📋 Query parameters:', queryParams);
+    
+    const connection = await pool.getConnection();
+    console.log('✅ Database connection acquired for records');
+    
+    try {
+      // Get fee records with search and filter - FULL VERSION
+      console.log('📊 Executing full fee records query...');
+      const [feeRecords] = await connection.execute(`
+        SELECT 
+          sf.id,
+          sf.student_id,
+          sf.total_fee_amount,
+          sf.discount_amount,
+          sf.final_fee_amount,
+          sf.due_date,
+          sf.status,
+          u_student.name as student_name,
+          u_student.email as student_email,
+          u_parent.name as parent_name,
+          u_parent.email as parent_email,
+          u_parent.phone as parent_phone,
+          s.roll_number,
+          c.name as class_name,
+          c.name as grade,
+          COALESCE(paid_amount.total_paid, 0) as paid_amount,
+          (sf.final_fee_amount - COALESCE(paid_amount.total_paid, 0)) as pending_amount
+        FROM student_fees sf
+        JOIN students s ON sf.student_id = s.id
+        JOIN users u_student ON s.user_id = u_student.id
+        LEFT JOIN users u_parent ON s.parent_id = u_parent.id
+        LEFT JOIN classes c ON s.class_id = c.id
+        LEFT JOIN (
+          SELECT 
+            student_fee_id,
+            SUM(amount) as total_paid
+          FROM payments 
+          WHERE status = 'approved'
+          GROUP BY student_fee_id
+        ) paid_amount ON sf.id = paid_amount.student_fee_id
+        ${whereClause}
+        ORDER BY sf.id DESC
+        LIMIT ? OFFSET ?
+      `, [...queryParams, parseInt(limit), parseInt(offset)]);
+      
+      console.log(`✅ Fee records query successful. Found ${feeRecords.length} records`);
+      
+      // Get total count for pagination
+      console.log('📊 Executing count query...');
+      const [countResult] = await connection.execute(`
+        SELECT COUNT(*) as total
+        FROM student_fees sf
+        JOIN students s ON sf.student_id = s.id
+        JOIN users u_student ON s.user_id = u_student.id
+        LEFT JOIN users u_parent ON s.parent_id = u_parent.id
+        LEFT JOIN classes c ON s.class_id = c.id
+        ${whereClause}
+      `, queryParams);
+      
+      console.log('✅ Count query successful:', countResult[0]);
+      
+      connection.release();
+      console.log('✅ Database connection released for records');
+      
+      const responseData = {
+        success: true,
+        data: {
+          records: feeRecords,
+          pagination: {
+            page: parseInt(page),
+            limit: parseInt(limit),
+            total: countResult[0].total,
+            pages: Math.ceil(countResult[0].total / limit)
+          }
+        }
+      };
+      
+      console.log('✅ Sending successful records response');
+      res.json(responseData);
+      
+    } catch (dbError) {
+      connection.release();
+      console.error('❌ Database query error in records:', dbError);
+      console.error('Error details:', dbError.message);
+      console.error('Error stack:', dbError.stack);
+      throw dbError;
+    }
     
   } catch (error) {
     console.error('❌ Get fee records error:', error);
+    console.error('Error details:', error.message);
+    console.error('Error stack:', error.stack);
+    
+    // Check if it's a database connection issue
+    if (error.code) {
+      console.error('Database error code:', error.code);
+    }
+    
     res.status(500).json({
       success: false,
       error: 'Server error',
-      details: error.message
+      details: process.env.NODE_ENV === 'development' ? error.message : 'Internal server error'
     });
   }
 });

@@ -52,6 +52,110 @@ export function FeesContent() {
   const [showRejectionDialog, setShowRejectionDialog] = useState(false)
   const [selectedPayment, setSelectedPayment] = useState<any>(null)
 
+  // Mock data for development/testing
+  const mockFeeData = {
+    overview: {
+      totalStudents: 150,
+      totalExpectedRevenue: 750000,
+      totalCollected: 450000,
+      totalPending: 300000,
+      collectionRate: 60.0,
+      fullyPaidStudents: 45,
+      partialPaidStudents: 35,
+      pendingStudents: 70,
+      overdueStudents: 20,
+      pendingApprovals: 8
+    }
+  };
+
+  const mockFeeRecords = [
+    {
+      id: 1,
+      student_name: "Abebe Kebede",
+      student_email: "abebe@student.com",
+      parent_name: "Kebede Abebe",
+      parent_email: "kebede@parent.com",
+      parent_phone: "+251911234567",
+      roll_number: "ST001",
+      class_name: "Grade 10A",
+      grade: "Grade 10",
+      total_fee_amount: 5000,
+      discount_amount: 500,
+      final_fee_amount: 4500,
+      paid_amount: 3000,
+      pending_amount: 1500,
+      due_date: "2025-01-15",
+      status: "partial"
+    },
+    {
+      id: 2,
+      student_name: "Bethel Tadesse",
+      student_email: "bethel@student.com",
+      parent_name: "Tadesse Bethel",
+      parent_email: "tadesse@parent.com",
+      parent_phone: "+251922345678",
+      roll_number: "ST002",
+      class_name: "Grade 9B",
+      grade: "Grade 9",
+      total_fee_amount: 4800,
+      discount_amount: 0,
+      final_fee_amount: 4800,
+      paid_amount: 4800,
+      pending_amount: 0,
+      due_date: "2025-01-10",
+      status: "paid"
+    },
+    {
+      id: 3,
+      student_name: "Caleb Mengistu",
+      student_email: "caleb@student.com",
+      parent_name: "Mengistu Caleb",
+      parent_email: "mengistu@parent.com",
+      parent_phone: "+251933456789",
+      roll_number: "ST003",
+      class_name: "Grade 11A",
+      grade: "Grade 11",
+      total_fee_amount: 5200,
+      discount_amount: 200,
+      final_fee_amount: 5000,
+      paid_amount: 0,
+      pending_amount: 5000,
+      due_date: "2025-01-20",
+      status: "pending"
+    }
+  ];
+
+  const mockPendingApprovals = [
+    {
+      id: 1,
+      amount: 1500,
+      payment_method: "bank_transfer",
+      payment_date: "2025-01-08",
+      student_name: "Abebe Kebede",
+      parent_name: "Kebede Abebe",
+      parent_email: "kebede@parent.com",
+      parent_phone: "+251911234567",
+      roll_number: "ST001",
+      class_name: "Grade 10A",
+      final_fee_amount: 4500,
+      already_paid: 3000
+    },
+    {
+      id: 2,
+      amount: 2500,
+      payment_method: "cash",
+      payment_date: "2025-01-09",
+      student_name: "Dawit Haile",
+      parent_name: "Haile Dawit",
+      parent_email: "haile@parent.com",
+      parent_phone: "+251944567890",
+      roll_number: "ST004",
+      class_name: "Grade 8A",
+      final_fee_amount: 4000,
+      already_paid: 1500
+    }
+  ];
+
   // Fetch fee data from database
   const fetchFeeData = async () => {
     setLoading(true);
@@ -83,31 +187,49 @@ export function FeesContent() {
       // Ensure the API client has the token
       apiClient.setToken(token)
       
-      // Fetch fee data from the database
-      const [overviewRes, recordsRes, approvalsRes] = await Promise.all([
-        apiClient.getFeeOverview(),
-        apiClient.getFeeRecords({ 
-          search: searchTerm || undefined, 
-          status: statusFilter === 'all' ? undefined : statusFilter,
-          page: currentPage,
-          limit: 10
-        }),
-        apiClient.getPendingPaymentApprovals()
-      ]);
+      try {
+        // Try to fetch from database first
+        const [overviewRes, recordsRes, approvalsRes] = await Promise.all([
+          apiClient.getFeeOverview(),
+          apiClient.getFeeRecords({ 
+            search: searchTerm || undefined, 
+            status: statusFilter === 'all' ? undefined : statusFilter,
+            page: currentPage,
+            limit: 10
+          }),
+          apiClient.getPendingPaymentApprovals()
+        ]);
 
-      if (overviewRes.success && recordsRes.success && approvalsRes.success) {
-        setFeeData(overviewRes.data || {})
-        setFeeRecords(recordsRes.data?.records || [])
-        setPendingApprovals(approvalsRes.data || [])
-      } else {
-        throw new Error(`Failed to fetch fee data: ${!overviewRes.success ? overviewRes.error : !recordsRes.success ? recordsRes.error : approvalsRes.error}`)
+        if (overviewRes.success && recordsRes.success && approvalsRes.success) {
+          setFeeData(overviewRes.data || {})
+          setFeeRecords(recordsRes.data?.records || [])
+          setPendingApprovals(approvalsRes.data || [])
+          console.log('✅ Data fetched from database successfully')
+        } else {
+          throw new Error(`Failed to fetch fee data: ${!overviewRes.success ? overviewRes.error : !recordsRes.success ? recordsRes.error : approvalsRes.error}`)
+        }
+      } catch (dbError) {
+        console.warn('⚠️ Database fetch failed, using mock data:', dbError.message)
+        // Fallback to mock data
+        setFeeData(mockFeeData)
+        setFeeRecords(mockFeeRecords)
+        setPendingApprovals(mockPendingApprovals)
+        toast({
+          title: "Using Sample Data",
+          description: "Database connection failed. Displaying sample data for demonstration.",
+          variant: "default",
+        })
       }
     } catch (error) {
       console.error('Error fetching fee data:', error)
+      // Final fallback to mock data
+      setFeeData(mockFeeData)
+      setFeeRecords(mockFeeRecords)
+      setPendingApprovals(mockPendingApprovals)
       toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to load fee data. Please try again.",
-        variant: "destructive",
+        title: "Using Sample Data",
+        description: "Error occurred. Displaying sample data for demonstration.",
+        variant: "default",
       })
     } finally {
       setLoading(false)
@@ -295,6 +417,27 @@ export function FeesContent() {
           </div>
         </CardHeader>
         <CardContent>
+          {/* Mock Data Indicator */}
+          {(!feeData.overview || feeRecords.length === 0) && (
+            <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-md">
+              <div className="flex items-center">
+                <div className="flex-shrink-0">
+                  <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <div className="ml-3">
+                  <h3 className="text-sm font-medium text-yellow-800">
+                    Sample Data Mode
+                  </h3>
+                  <div className="mt-2 text-sm text-yellow-700">
+                    <p>Database connection failed. Currently displaying sample data for demonstration purposes.</p>
+                    <p className="mt-1">To see real data, please ensure the backend server is running and database is properly configured.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
           {/* Search and Filter Controls */}
           <div className="flex flex-col sm:flex-row gap-4 mb-6">
             <div className="flex-1">
