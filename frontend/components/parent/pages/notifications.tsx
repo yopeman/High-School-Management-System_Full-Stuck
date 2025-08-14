@@ -1,12 +1,15 @@
 "use client"
 
-import { useState } from "react"
-import { Bell, Mail, MessageSquare, Calendar, GraduationCap, CreditCard, Users, Settings, Check, X } from "lucide-react"
+import { useState, useEffect } from "react"
+import { Bell, Mail, MessageSquare, Calendar, GraduationCap, CreditCard, Users, Settings, Check, X, RefreshCw } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
+import { useAuth } from "@/hooks/useAuth"
+import { apiClient } from "@/lib/api"
+import { useToast } from "@/hooks/use-toast"
 
 interface NotificationsProps {
   selectedStudent: {
@@ -20,7 +23,8 @@ interface NotificationsProps {
   onNotificationUpdate?: (notifications: any[]) => void
 }
 
-const notificationsData = [
+// Fallback mock data for development/testing
+const mockNotificationsData = [
   {
     id: 1,
     title: "New Grade Posted",
@@ -123,25 +127,129 @@ const notificationSettings = [
 ]
 
 export function Notifications({ selectedStudent, notifications: propNotifications, onNotificationUpdate }: NotificationsProps) {
-  const [localNotifications, setLocalNotifications] = useState(notificationsData)
+  const { user, token: authToken } = useAuth()
+  const { toast } = useToast()
+  const [localNotifications, setLocalNotifications] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [settings, setSettings] = useState(notificationSettings)
 
   // Use prop notifications if provided, otherwise use local state
   const notifications = propNotifications || localNotifications
   const setNotifications = onNotificationUpdate || setLocalNotifications
 
-  const markAsRead = (notificationId: number) => {
-    const updatedNotifications = notifications.map(notification => 
-      notification.id === notificationId 
-        ? { ...notification, read: true }
-        : notification
-    )
-    setNotifications(updatedNotifications)
+  // Fetch notifications from backend
+  const fetchNotifications = async () => {
+    if (!authToken) {
+      console.log('❌ No auth token in notifications component, using mock data')
+      setLocalNotifications(mockNotificationsData)
+      setLoading(false)
+      return
+    }
+
+    console.log('🔑 Notifications component fetching with auth token:', authToken.substring(0, 20) + '...')
+
+    try {
+      setRefreshing(true)
+      
+      // Set the token in the API client
+      apiClient.setToken(authToken)
+      
+      const response: any = await apiClient.getNotifications()
+      console.log('📡 Notifications API Response:', response)
+      
+      if (response && response.success) {
+        // Transform backend notifications to match frontend format
+        const transformedNotifications = (response.data || []).map((notification: any) => ({
+          id: notification.id,
+          title: notification.title,
+          message: notification.message,
+          type: notification.type,
+          date: new Date(notification.created_at).toISOString().split('T')[0],
+          time: new Date(notification.created_at).toLocaleTimeString('en-US', { 
+            hour: '2-digit', 
+            minute: '2-digit' 
+          }),
+          read: notification.read_status,
+          priority: notification.type === 'announcement' ? 'high' : 'medium',
+        }))
+        
+        setLocalNotifications(transformedNotifications)
+        console.log('✅ Fetched notifications from backend:', transformedNotifications)
+      } else {
+        console.error('❌ Notifications API response indicates failure:', response)
+        throw new Error(response?.error || 'Failed to fetch notifications')
+      }
+    } catch (error) {
+      console.error('❌ Error fetching notifications:', error)
+      console.warn('⚠️ Backend fetch failed, using mock data')
+      setLocalNotifications(mockNotificationsData)
+      
+      toast({
+        title: "Using Sample Data",
+        description: "Could not connect to backend. Displaying sample notifications.",
+        variant: "default",
+      })
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
   }
 
-  const markAllAsRead = () => {
-    const updatedNotifications = notifications.map(notification => ({ ...notification, read: true }))
-    setNotifications(updatedNotifications)
+  // Fetch notifications on component mount
+  useEffect(() => {
+    fetchNotifications()
+  }, [authToken])
+
+  // Auto-refresh notifications every 30 seconds
+  useEffect(() => {
+    if (!authToken) return
+    
+    const interval = setInterval(fetchNotifications, 30000)
+    return () => clearInterval(interval)
+  }, [authToken])
+
+  const markAsRead = async (notificationId: number) => {
+    try {
+      // Update local state immediately for better UX
+      const updatedNotifications = notifications.map(notification => 
+        notification.id === notificationId 
+          ? { ...notification, read: true }
+          : notification
+      )
+      setNotifications(updatedNotifications)
+
+      // Try to mark as read in backend
+      if (authToken) {
+        await apiClient.markNotificationAsRead(notificationId)
+        console.log('✅ Notification marked as read in backend')
+      }
+    } catch (error) {
+      console.warn('Could not mark notification as read in backend:', error)
+      // Keep the local update even if backend fails
+    }
+  }
+
+  const markAllAsRead = async () => {
+    try {
+      // Update local state immediately
+      const updatedNotifications = notifications.map(notification => ({ ...notification, read: true }))
+      setNotifications(updatedNotifications)
+
+      // Try to mark all as read in backend
+      if (authToken) {
+        // In a real implementation, you might have a bulk update endpoint
+        // For now, we'll update them one by one
+        const unreadNotifications = notifications.filter(n => !n.read)
+        await Promise.allSettled(
+          unreadNotifications.map(n => apiClient.markNotificationAsRead(n.id))
+        )
+        console.log('✅ All notifications marked as read in backend')
+      }
+    } catch (error) {
+      console.warn('Could not mark all notifications as read in backend:', error)
+      // Keep the local update even if backend fails
+    }
   }
 
   const toggleSetting = (index: number) => {
@@ -199,73 +307,100 @@ export function Notifications({ selectedStudent, notifications: propNotification
                 {unreadCount} Unread
               </Badge>
             )}
-            <Button variant="outline" size="sm" onClick={markAllAsRead}>
-              <Check className="h-4 w-4 mr-2" />
-              Mark All Read
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchNotifications}
+              disabled={refreshing}
+            >
+              <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
+              {refreshing ? 'Refreshing...' : 'Refresh'}
             </Button>
+            {unreadCount > 0 && (
+              <Button variant="outline" size="sm" onClick={markAllAsRead}>
+                Mark All as Read
+              </Button>
+            )}
           </div>
         </div>
         <p className="text-muted-foreground">
-          Stay updated with {selectedStudent.name}'s school activities and important information
+          Stay updated with important school information and updates
         </p>
       </div>
 
-      {/* Quick Stats */}
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-primary" />
-              <div>
-                <p className="text-2xl font-bold">{notificationsData.length}</p>
-                <p className="text-sm text-muted-foreground">Total</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-blue-500" />
-              <div>
-                <p className="text-2xl font-bold">{unreadCount}</p>
-                <p className="text-sm text-muted-foreground">Unread</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-green-500" />
-              <div>
-                <p className="text-2xl font-bold">{todayNotifications.length}</p>
-                <p className="text-sm text-muted-foreground">Today</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2">
-              <Settings className="h-4 w-4 text-purple-500" />
-              <div>
-                <p className="text-2xl font-bold">{notificationSettings.filter((s) => s.enabled).length}</p>
-                <p className="text-sm text-muted-foreground">Active Types</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      {/* Loading State */}
+      {loading && (
+        <div className="flex items-center justify-center py-12">
+          <div className="flex items-center gap-2">
+            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+            <span className="text-muted-foreground">Loading notifications...</span>
+          </div>
+        </div>
+      )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Notifications List */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Today's Notifications */}
-          {todayNotifications.length > 0 && (
+      {/* No Notifications */}
+      {!loading && notifications.length === 0 && (
+        <div className="text-center py-12">
+          <Bell className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+          <h3 className="text-lg font-medium mb-2">No notifications yet</h3>
+          <p className="text-muted-foreground">
+            You'll see important updates and announcements here when they arrive.
+          </p>
+        </div>
+      )}
+
+      {/* Notifications List */}
+      {!loading && notifications.length > 0 && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          {/* Notifications List */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Today's Notifications */}
+            {todayNotifications.length > 0 && (
+              <div className="space-y-4">
+                <h3 className="text-lg font-semibold">Today</h3>
+                {todayNotifications.map((notification) => (
+                  <Card 
+                    key={notification.id} 
+                    className={`${!notification.read ? "border-l-4 border-l-blue-500" : ""} cursor-pointer hover:bg-muted/50 transition-colors`}
+                    onClick={() => markAsRead(notification.id)}
+                  >
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-start gap-3 flex-1">
+                          {!notification.read && <div className="h-2 w-2 bg-blue-500 rounded-full mt-2"></div>}
+                          {getTypeIcon(notification.type)}
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <h4 className="font-medium">{notification.title}</h4>
+                              {getPriorityBadge(notification.priority)}
+                            </div>
+                            <p className="text-sm text-muted-foreground mb-2">{notification.message}</p>
+                            <p className="text-xs text-muted-foreground">{notification.time}</p>
+                          </div>
+                        </div>
+                        <Button 
+                          variant="ghost" 
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            // Add delete functionality here if needed
+                          }}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+
+            {todayNotifications.length > 0 && <Separator />}
+
+            {/* Older Notifications */}
             <div className="space-y-4">
-              <h3 className="text-lg font-semibold">Today</h3>
-              {todayNotifications.map((notification) => (
+              <h3 className="text-lg font-semibold">Earlier</h3>
+              {olderNotifications.map((notification) => (
                 <Card 
                   key={notification.id} 
                   className={`${!notification.read ? "border-l-4 border-l-blue-500" : ""} cursor-pointer hover:bg-muted/50 transition-colors`}
@@ -282,7 +417,9 @@ export function Notifications({ selectedStudent, notifications: propNotification
                             {getPriorityBadge(notification.priority)}
                           </div>
                           <p className="text-sm text-muted-foreground mb-2">{notification.message}</p>
-                          <p className="text-xs text-muted-foreground">{notification.time}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {new Date(notification.date).toLocaleDateString()} at {notification.time}
+                          </p>
                         </div>
                       </div>
                       <Button 
@@ -300,103 +437,60 @@ export function Notifications({ selectedStudent, notifications: propNotification
                 </Card>
               ))}
             </div>
-          )}
+          </div>
 
-          {todayNotifications.length > 0 && <Separator />}
-
-          {/* Older Notifications */}
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Earlier</h3>
-            {olderNotifications.map((notification) => (
-              <Card 
-                key={notification.id} 
-                className={`${!notification.read ? "border-l-4 border-l-blue-500" : ""} cursor-pointer hover:bg-muted/50 transition-colors`}
-                onClick={() => markAsRead(notification.id)}
-              >
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start gap-3 flex-1">
-                      {!notification.read && <div className="h-2 w-2 bg-blue-500 rounded-full mt-2"></div>}
-                      {getTypeIcon(notification.type)}
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <h4 className="font-medium">{notification.title}</h4>
-                          {getPriorityBadge(notification.priority)}
-                        </div>
-                        <p className="text-sm text-muted-foreground mb-2">{notification.message}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(notification.date).toLocaleDateString()} at {notification.time}
-                        </p>
+          {/* Notification Settings */}
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Settings className="h-5 w-5" />
+                  Notification Settings
+                </CardTitle>
+                <CardDescription>Manage your notification preferences</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {settings.map((setting, index) => (
+                  <div key={index} className="flex items-start justify-between space-y-2">
+                    <div className="flex items-start gap-3">
+                      <setting.icon className="h-4 w-4 mt-1 text-muted-foreground" />
+                      <div>
+                        <p className="font-medium text-sm">{setting.category}</p>
+                        <p className="text-xs text-muted-foreground">{setting.description}</p>
                       </div>
                     </div>
-                    <Button 
-                      variant="ghost" 
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        // Add delete functionality here if needed
-                      }}
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
+                    <Switch checked={setting.enabled} onCheckedChange={() => toggleSetting(index)} />
                   </div>
-                </CardContent>
-              </Card>
-            ))}
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Quick Actions</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button 
+                  variant="outline" 
+                  className="w-full justify-start bg-transparent"
+                  onClick={markAllAsRead}
+                >
+                  <Check className="h-4 w-4 mr-2" />
+                  Mark All as Read
+                </Button>
+                <Button variant="outline" className="w-full justify-start bg-transparent">
+                  <Settings className="h-4 w-4 mr-2" />
+                  Notification Preferences
+                </Button>
+                <Button variant="outline" className="w-full justify-start bg-transparent">
+                  <Bell className="h-4 w-4 mr-2" />
+                  Test Notifications
+                </Button>
+              </CardContent>
+            </Card>
           </div>
         </div>
-
-        {/* Notification Settings */}
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Settings className="h-5 w-5" />
-                Notification Settings
-              </CardTitle>
-              <CardDescription>Manage your notification preferences</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {settings.map((setting, index) => (
-                <div key={index} className="flex items-start justify-between space-y-2">
-                  <div className="flex items-start gap-3">
-                    <setting.icon className="h-4 w-4 mt-1 text-muted-foreground" />
-                    <div>
-                      <p className="font-medium text-sm">{setting.category}</p>
-                      <p className="text-xs text-muted-foreground">{setting.description}</p>
-                    </div>
-                  </div>
-                  <Switch checked={setting.enabled} onCheckedChange={() => toggleSetting(index)} />
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Quick Actions</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Button 
-                variant="outline" 
-                className="w-full justify-start bg-transparent"
-                onClick={markAllAsRead}
-              >
-                <Check className="h-4 w-4 mr-2" />
-                Mark All as Read
-              </Button>
-              <Button variant="outline" className="w-full justify-start bg-transparent">
-                <Settings className="h-4 w-4 mr-2" />
-                Notification Preferences
-              </Button>
-              <Button variant="outline" className="w-full justify-start bg-transparent">
-                <Bell className="h-4 w-4 mr-2" />
-                Test Notifications
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      )}
     </div>
   )
 }

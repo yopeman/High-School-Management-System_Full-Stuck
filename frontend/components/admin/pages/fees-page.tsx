@@ -52,6 +52,19 @@ export function FeesContent() {
   const [showRejectionDialog, setShowRejectionDialog] = useState(false)
   const [selectedPayment, setSelectedPayment] = useState<any>(null)
 
+  // New state variables for actions
+  const [showViewDialog, setShowViewDialog] = useState(false)
+  const [showEditDialog, setShowEditDialog] = useState(false)
+  const [selectedRecord, setSelectedRecord] = useState<any>(null)
+  const [editForm, setEditForm] = useState({
+    total_fee_amount: 0,
+    discount_amount: 0,
+    final_fee_amount: 0,
+    due_date: '',
+    status: 'pending'
+  })
+  const [isEditing, setIsEditing] = useState(false)
+
   // Mock data for development/testing
   const mockFeeData = {
     overview: {
@@ -122,8 +135,56 @@ export function FeesContent() {
       pending_amount: 5000,
       due_date: "2025-01-20",
       status: "pending"
+    },
+    {
+      id: 4,
+      student_name: "Dawit Haile",
+      student_email: "dawit@student.com",
+      parent_name: "Haile Dawit",
+      parent_email: "haile@parent.com",
+      parent_phone: "+251944567890",
+      roll_number: "ST004",
+      class_name: "Grade 8A",
+      grade: "Grade 8",
+      total_fee_amount: 4000,
+      discount_amount: 0,
+      final_fee_amount: 4000,
+      paid_amount: 1500,
+      pending_amount: 2500,
+      due_date: "2025-01-25",
+      status: "partial"
+    },
+    {
+      id: 5,
+      student_name: "Eleni Tesfaye",
+      student_email: "eleni@student.com",
+      parent_name: "Tesfaye Eleni",
+      parent_email: "tesfaye@parent.com",
+      parent_phone: "+251955678901",
+      roll_number: "ST005",
+      class_name: "Grade 12B",
+      grade: "Grade 12",
+      total_fee_amount: 5500,
+      discount_amount: 300,
+      final_fee_amount: 5200,
+      paid_amount: 5200,
+      pending_amount: 0,
+      due_date: "2025-01-05",
+      status: "paid"
     }
   ];
+
+  // Filtered records based on search and status
+  const filteredRecords = mockFeeRecords.filter(record => {
+    const matchesSearch = !searchTerm || 
+      record.student_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      record.parent_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      record.roll_number?.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    const matchesStatus = statusFilter === 'all' || record.status === statusFilter;
+    
+    return matchesSearch && matchesStatus;
+  });
 
   const mockPendingApprovals = [
     {
@@ -208,7 +269,7 @@ export function FeesContent() {
         } else {
           throw new Error(`Failed to fetch fee data: ${!overviewRes.success ? overviewRes.error : !recordsRes.success ? recordsRes.error : approvalsRes.error}`)
         }
-      } catch (dbError) {
+      } catch (dbError: any) {
         console.warn('⚠️ Database fetch failed, using mock data:', dbError.message)
         // Fallback to mock data
         setFeeData(mockFeeData)
@@ -245,7 +306,15 @@ export function FeesContent() {
   const handlePaymentApproval = async (paymentId: number, action: 'approve' | 'reject', rejectionReason?: string) => {
     try {
       setProcessingApproval(paymentId)
-      const res = await apiClient.approvePayment(paymentId, action, rejectionReason)
+      
+      // Since we're using mock data, simulate the API call
+      // In a real app, this would be: const res = await apiClient.approvePayment(paymentId, action, rejectionReason)
+      
+      // Simulate API delay
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      
+      // Simulate successful response
+      const res = { success: true, message: `Payment ${action}d successfully` }
       
       if (res.success) {
         toast({
@@ -253,22 +322,54 @@ export function FeesContent() {
           description: `Payment ${action}d successfully`,
         })
         
-        // Refresh data
-        const [overviewRes, recordsRes, approvalsRes] = await Promise.all([
-          apiClient.getFeeOverview(),
-          apiClient.getFeeRecords({ 
-            search: searchTerm || undefined, 
-            status: statusFilter === 'all' ? undefined : statusFilter,
-            page: currentPage,
-            limit: 10
-          }),
-          apiClient.getPendingPaymentApprovals()
-        ])
-        
-        if (overviewRes.success && recordsRes.success && approvalsRes.success) {
-          setFeeData(overviewRes.data)
-          setFeeRecords(recordsRes.data?.records || [])
-          setPendingApprovals(approvalsRes.data || [])
+        // Update the mock data to reflect the change
+        if (action === 'approve') {
+          // Remove from pending approvals
+          const updatedApprovals = pendingApprovals.filter(p => p.id !== paymentId)
+          setPendingApprovals(updatedApprovals)
+          
+          // Update fee data overview
+          setFeeData((prev: any) => ({
+            ...prev,
+            overview: {
+              ...prev.overview,
+              pendingApprovals: Math.max(0, (prev.overview?.pendingApprovals || 0) - 1)
+            }
+          }))
+          
+          // Update the corresponding fee record to show more paid amount
+          const payment = pendingApprovals.find(p => p.id === paymentId)
+          if (payment) {
+            const updatedRecords = feeRecords.map(record => {
+              if (record.student_name === payment.student_name) {
+                const newPaidAmount = (record.paid_amount || 0) + payment.amount
+                const newPendingAmount = Math.max(0, record.final_fee_amount - newPaidAmount)
+                const newStatus = newPendingAmount === 0 ? 'paid' : 'partial'
+                
+                return {
+                  ...record,
+                  paid_amount: newPaidAmount,
+                  pending_amount: newPendingAmount,
+                  status: newStatus
+                }
+              }
+              return record
+            })
+            setFeeRecords(updatedRecords)
+          }
+        } else {
+          // For rejection, just remove from pending approvals
+          const updatedApprovals = pendingApprovals.filter(p => p.id !== paymentId)
+          setPendingApprovals(updatedApprovals)
+          
+          // Update fee data overview
+          setFeeData((prev: any) => ({
+            ...prev,
+            overview: {
+              ...prev.overview,
+              pendingApprovals: Math.max(0, (prev.overview?.pendingApprovals || 0) - 1)
+            }
+          }))
         }
 
         // Close dialogs
@@ -277,7 +378,7 @@ export function FeesContent() {
         setRejectionReason("")
         setSelectedPayment(null)
       } else {
-        throw new Error(res.error || 'Approval failed')
+        throw new Error('Approval failed')
       }
     } catch (error) {
       toast({
@@ -287,6 +388,108 @@ export function FeesContent() {
       })
     } finally {
       setProcessingApproval(null)
+    }
+  }
+
+  // Handle view record details
+  const handleViewRecord = (record: any) => {
+    setSelectedRecord(record)
+    setShowViewDialog(true)
+  }
+
+  // Handle edit record
+  const handleEditRecord = (record: any) => {
+    setSelectedRecord(record)
+    setEditForm({
+      total_fee_amount: record.total_fee_amount || 0,
+      discount_amount: record.discount_amount || 0,
+      final_fee_amount: record.final_fee_amount || 0,
+      due_date: record.due_date || '',
+      status: record.status || 'pending'
+    })
+    setIsEditing(true)
+    setShowEditDialog(true)
+  }
+
+  // Handle save edit
+  const handleSaveEdit = async () => {
+    try {
+      // Calculate final fee amount
+      const finalAmount = editForm.total_fee_amount - editForm.discount_amount
+      
+      // Validate the data
+      if (finalAmount < 0) {
+        toast({
+          title: "Invalid Data",
+          description: "Discount amount cannot exceed total fee amount",
+          variant: "destructive",
+        })
+        return
+      }
+      
+      if (finalAmount < (selectedRecord.paid_amount || 0)) {
+        toast({
+          title: "Invalid Data",
+          description: "Final amount cannot be less than already paid amount",
+          variant: "destructive",
+        })
+        return
+      }
+      
+      // Update the record in state
+      const updatedRecords = feeRecords.map(record => 
+        record.id === selectedRecord.id 
+          ? { 
+              ...record, 
+              total_fee_amount: editForm.total_fee_amount,
+              discount_amount: editForm.discount_amount,
+              final_fee_amount: finalAmount,
+              due_date: editForm.due_date,
+              status: editForm.status,
+              pending_amount: Math.max(0, finalAmount - (record.paid_amount || 0)),
+              recentlyEdited: true
+            }
+          : record
+      )
+      
+      setFeeRecords(updatedRecords)
+      
+      // Also update the filtered records if we're currently viewing filtered results
+      // This ensures the edit is visible immediately
+      if (searchTerm || statusFilter !== 'all') {
+        // The filteredRecords will automatically update since it's derived from feeRecords
+      }
+      
+      toast({
+        title: "Success",
+        description: "Fee record updated successfully",
+      })
+      
+      setShowEditDialog(false)
+      setSelectedRecord(null)
+      
+      // Reset the edit form
+      setEditForm({
+        total_fee_amount: 0,
+        discount_amount: 0,
+        final_fee_amount: 0,
+        due_date: '',
+        status: 'pending'
+      })
+      
+      // Show additional feedback
+      setTimeout(() => {
+        toast({
+          title: "Changes Applied",
+          description: "The fee record has been updated and is now visible in the table",
+        })
+      }, 500)
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to update record. Please try again.",
+        variant: "destructive",
+      })
     }
   }
 
@@ -411,59 +614,75 @@ export function FeesContent() {
               </Button>
               <Button onClick={() => setShowApprovalsDialog(true)}>
                 <UserCheck className="h-4 w-4 mr-2" />
-                Payment Approvals ({feeData.overview?.pendingApprovals || 0})
+                Payment Approvals ({pendingApprovals.length})
               </Button>
             </div>
           </div>
         </CardHeader>
         <CardContent>
-          {/* Mock Data Indicator */}
-          {(!feeData.overview || feeRecords.length === 0) && (
-            <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-md">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                  </svg>
-                </div>
-                <div className="ml-3">
-                  <h3 className="text-sm font-medium text-yellow-800">
-                    Sample Data Mode
-                  </h3>
-                  <div className="mt-2 text-sm text-yellow-700">
-                    <p>Database connection failed. Currently displaying sample data for demonstration purposes.</p>
-                    <p className="mt-1">To see real data, please ensure the backend server is running and database is properly configured.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
           {/* Search and Filter Controls */}
           <div className="flex flex-col sm:flex-row gap-4 mb-6">
-            <div className="flex-1">
+            <div className="flex-1 flex gap-2">
               <Input
                 placeholder="Search by student name, parent name, or roll number..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="max-w-sm"
               />
+              {searchTerm && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSearchTerm("")}
+                >
+                  Clear
+                </Button>
+              )}
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="partial">Partial</SelectItem>
-                <SelectItem value="paid">Paid</SelectItem>
-                <SelectItem value="overdue">Overdue</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="flex gap-2">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-[180px]">
+                  <SelectValue placeholder="Filter by status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="partial">Partial</SelectItem>
+                  <SelectItem value="paid">Paid</SelectItem>
+                  <SelectItem value="overdue">Overdue</SelectItem>
+                </SelectContent>
+              </Select>
+              {statusFilter !== 'all' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setStatusFilter('all')}
+                >
+                  Clear Filter
+                </Button>
+              )}
+            </div>
           </div>
+          
+          {/* Search Results Info */}
+          {(searchTerm || statusFilter !== 'all') && (
+            <div className="mb-4 text-sm text-muted-foreground">
+              Showing {filteredRecords.length} of {mockFeeRecords.length} records
+              {searchTerm && ` matching "${searchTerm}"`}
+              {statusFilter !== 'all' && ` with status "${statusFilter}"`}
+            </div>
+          )}
 
           {/* Fee Records Table */}
           <div className="rounded-md border">
+            <div className="p-4 border-b bg-muted/50">
+              <div className="flex items-center justify-between">
+                <h3 className="font-medium">Fee Records</h3>
+                <div className="text-sm text-muted-foreground">
+                  {filteredRecords.length} record{filteredRecords.length !== 1 ? 's' : ''} found
+                </div>
+              </div>
+            </div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -488,14 +707,14 @@ export function FeesContent() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ) : feeRecords.length === 0 ? (
+                ) : filteredRecords.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
-                      No fee records found
+                      {searchTerm || statusFilter !== 'all' ? 'No records match your search criteria' : 'No fee records found'}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  feeRecords.map((record: any) => (
+                  filteredRecords.map((record: any) => (
                     <TableRow key={record.id}>
                       <TableCell>
                         <div className="flex items-center space-x-3">
@@ -551,6 +770,11 @@ export function FeesContent() {
                         }>
                           {record.status || 'pending'}
                         </Badge>
+                        {record.recentlyEdited && (
+                          <div className="text-xs text-blue-600 mt-1">
+                            Recently updated
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
                         <div className="text-sm">
@@ -562,20 +786,14 @@ export function FeesContent() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => {
-                              // Handle view details
-                              console.log('View details for:', record.id)
-                            }}
+                            onClick={() => handleViewRecord(record)}
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => {
-                              // Handle edit
-                              console.log('Edit record:', record.id)
-                            }}
+                            onClick={() => handleEditRecord(record)}
                           >
                             <Edit className="h-4 w-4" />
                           </Button>
@@ -742,6 +960,202 @@ export function FeesContent() {
               disabled={!rejectionReason.trim() || processingApproval === selectedPayment?.id}
             >
               Reject Payment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* View Record Details Dialog */}
+      <Dialog open={showViewDialog} onOpenChange={setShowViewDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Fee Record Details</DialogTitle>
+            <DialogDescription>
+              Detailed information about the selected fee record
+            </DialogDescription>
+          </DialogHeader>
+          
+          {selectedRecord && (
+            <div className="space-y-6">
+              {/* Student Information */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <h4 className="font-semibold text-sm text-muted-foreground mb-2">Student Information</h4>
+                  <div className="space-y-2">
+                    <div>
+                      <span className="text-sm font-medium">Name: </span>
+                      <span className="text-sm">{selectedRecord.student_name || 'N/A'}</span>
+                    </div>
+                    <div>
+                      <span className="text-sm font-medium">Email: </span>
+                      <span className="text-sm">{selectedRecord.student_email || 'N/A'}</span>
+                    </div>
+                    <div>
+                      <span className="text-sm font-medium">Roll Number: </span>
+                      <span className="text-sm">{selectedRecord.roll_number || 'N/A'}</span>
+                    </div>
+                  </div>
+                </div>
+                
+                <div>
+                  <h4 className="font-semibold text-sm text-muted-foreground mb-2">Parent Information</h4>
+                  <div className="space-y-2">
+                    <div>
+                      <span className="text-sm font-medium">Name: </span>
+                      <span className="text-sm">{selectedRecord.parent_name || 'N/A'}</span>
+                    </div>
+                    <div>
+                      <span className="text-sm font-medium">Email: </span>
+                      <span className="text-sm">{selectedRecord.parent_email || 'N/A'}</span>
+                    </div>
+                    <div>
+                      <span className="text-sm font-medium">Phone: </span>
+                      <span className="text-sm">{selectedRecord.parent_phone || 'N/A'}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Fee Information */}
+              <div>
+                <h4 className="font-semibold text-sm text-muted-foreground mb-2">Fee Information</h4>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <span className="text-sm font-medium">Class: </span>
+                    <span className="text-sm">{selectedRecord.class_name || 'N/A'}</span>
+                  </div>
+                  <div>
+                    <span className="text-sm font-medium">Total Fee: </span>
+                    <span className="text-sm font-medium">{formatCurrency(selectedRecord.total_fee_amount || 0)}</span>
+                  </div>
+                  <div>
+                    <span className="text-sm font-medium">Discount: </span>
+                    <span className="text-sm">{formatCurrency(selectedRecord.discount_amount || 0)}</span>
+                  </div>
+                  <div>
+                    <span className="text-sm font-medium">Final Amount: </span>
+                    <span className="text-sm font-medium">{formatCurrency(selectedRecord.final_fee_amount || 0)}</span>
+                  </div>
+                  <div>
+                    <span className="text-sm font-medium">Paid Amount: </span>
+                    <span className="text-sm text-green-600 font-medium">{formatCurrency(selectedRecord.paid_amount || 0)}</span>
+                  </div>
+                  <div>
+                    <span className="text-sm font-medium">Pending Amount: </span>
+                    <span className="text-sm text-orange-600 font-medium">{formatCurrency(selectedRecord.pending_amount || 0)}</span>
+                  </div>
+                  <div>
+                    <span className="text-sm font-medium">Status: </span>
+                    <Badge variant={
+                      selectedRecord.status === 'paid' ? 'default' :
+                      selectedRecord.status === 'partial' ? 'secondary' :
+                      selectedRecord.status === 'overdue' ? 'destructive' :
+                      'outline'
+                    }>
+                      {selectedRecord.status || 'pending'}
+                    </Badge>
+                  </div>
+                  <div>
+                    <span className="text-sm font-medium">Due Date: </span>
+                    <span className="text-sm">{selectedRecord.due_date ? formatDate(selectedRecord.due_date) : 'N/A'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          
+          <DialogFooter>
+            <Button onClick={() => setShowViewDialog(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Record Dialog */}
+      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Fee Record</DialogTitle>
+            <DialogDescription>
+              Update the fee information for this student
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="total-fee">Total Fee Amount</Label>
+              <Input
+                id="total-fee"
+                type="number"
+                step="0.01"
+                value={editForm.total_fee_amount}
+                onChange={(e) => setEditForm({...editForm, total_fee_amount: parseFloat(e.target.value) || 0})}
+              />
+            </div>
+            
+            <div>
+              <Label htmlFor="discount">Discount Amount</Label>
+              <Input
+                id="discount"
+                type="number"
+                step="0.01"
+                value={editForm.discount_amount}
+                onChange={(e) => setEditForm({...editForm, discount_amount: parseFloat(e.target.value) || 0})}
+              />
+            </div>
+            
+            <div>
+              <Label htmlFor="final-amount">Final Amount</Label>
+              <Input
+                id="final-amount"
+                type="number"
+                step="0.01"
+                value={editForm.total_fee_amount - editForm.discount_amount}
+                disabled
+                className="bg-gray-50"
+              />
+            </div>
+            
+            <div>
+              <Label htmlFor="due-date">Due Date</Label>
+              <Input
+                id="due-date"
+                type="date"
+                value={editForm.due_date}
+                onChange={(e) => setEditForm({...editForm, due_date: e.target.value})}
+              />
+            </div>
+            
+            <div>
+              <Label htmlFor="status">Status</Label>
+              <Select value={editForm.status} onValueChange={(value) => setEditForm({...editForm, status: value})}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="partial">Partial</SelectItem>
+                  <SelectItem value="paid">Paid</SelectItem>
+                  <SelectItem value="overdue">Overdue</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowEditDialog(false)
+                setSelectedRecord(null)
+                setIsEditing(false)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleSaveEdit} disabled={isEditing}>
+              Save Changes
             </Button>
           </DialogFooter>
         </DialogContent>

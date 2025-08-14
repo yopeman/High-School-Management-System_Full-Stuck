@@ -22,11 +22,14 @@ const gradeRoutes = require('./routes/grades');
 const assignmentRoutes = require('./routes/assignments');
 const resourceRoutes = require('./routes/resources');
 const announcementRoutes = require('./routes/announcements');
+const notificationRoutes = require('./routes/notifications');
 const settingsRoutes = require('./routes/settings');
 const registrationRoutes = require('./routes/registrations');
 const analyticsRoutes = require('./routes/analytics');
 const academicRoutes = require('./routes/academic');
 const feeRoutes = require('./routes/fees');
+const eventRoutes = require('./routes/events');
+const holidayRoutes = require('./routes/holidays');
 
 // Import middleware
 const { errorHandler } = require('./middleware/errorHandler');
@@ -130,11 +133,14 @@ app.use('/api/grades', gradeRoutes);
 app.use('/api/assignments', assignmentRoutes);
 app.use('/api/resources', resourceRoutes);
 app.use('/api/announcements', announcementRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/registrations', registrationRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/academic', academicRoutes);
 app.use('/api/fees', feeRoutes);
+app.use('/api/events', eventRoutes);
+app.use('/api/holidays', holidayRoutes);
 
 // Error handling middleware
 app.use(notFound);

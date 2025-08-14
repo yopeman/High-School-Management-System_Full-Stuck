@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import {
   Bell,
   BookOpen,
@@ -41,6 +41,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { useAuth } from "@/hooks/useAuth"
 import { useTheme } from "next-themes"
+import { apiClient } from "@/lib/api"
 
 // Import page components
 import { DashboardOverview } from "./pages/dashboard-overview"
@@ -61,7 +62,8 @@ const students = [
   { id: 2, name: "Liam Johnson", grade: "Grade 8", class: "8-B", avatar: "/placeholder.svg?height=32&width=32" },
 ]
 
-const notificationsData = [
+// Fallback mock data for development/testing
+const mockNotificationsData = [
   {
     id: 1,
     title: "New Grade Posted",
@@ -102,6 +104,36 @@ const notificationsData = [
     read: true,
     priority: "medium",
   },
+  {
+    id: 5,
+    title: "Science Fair Registration",
+    message: "Registration is now open for the Annual Science Fair 2024",
+    type: "event",
+    date: "2024-01-25",
+    time: "02:15 PM",
+    read: true,
+    priority: "low",
+  },
+  {
+    id: 6,
+    title: "Library Book Due",
+    message: "The book 'Advanced Mathematics' is due for return by January 30th",
+    type: "library",
+    date: "2024-01-24",
+    time: "01:20 PM",
+    read: true,
+    priority: "low",
+  },
+  {
+    id: 7,
+    title: "Timetable Update",
+    message: "Physics class on Tuesday has been moved to Room 205",
+    type: "schedule",
+    date: "2024-01-23",
+    time: "04:45 PM",
+    read: true,
+    priority: "medium",
+  },
 ]
 
 const menuItems = [
@@ -125,12 +157,81 @@ const bottomMenuItems = [
 export default function ParentDashboard() {
   const [selectedStudent, setSelectedStudent] = useState(students[0])
   const [activePage, setActivePage] = useState("dashboard")
-  const [notifications, setNotifications] = useState(notificationsData)
+  const [notifications, setNotifications] = useState(mockNotificationsData)
   const [profilePicture, setProfilePicture] = useState("/placeholder-user.jpg")
-  const { logout, user } = useAuth()
+  const { logout, user, token: authToken } = useAuth()
   const { theme, setTheme } = useTheme()
 
   const unreadCount = notifications.filter((n) => !n.read).length
+
+  // Debug authentication state
+  useEffect(() => {
+    console.log('🔍 ParentDashboard Auth State:', {
+      user: user ? { id: user.id, name: user.name, role: user.role } : null,
+      hasToken: !!authToken,
+      tokenLength: authToken ? authToken.length : 0,
+      tokenPreview: authToken ? authToken.substring(0, 20) + '...' : 'none'
+    })
+  }, [user, authToken])
+
+  // Fetch notifications from backend
+  const fetchNotifications = async () => {
+    if (!authToken) {
+      console.log('❌ No auth token, using mock data')
+      setNotifications(mockNotificationsData)
+      return
+    }
+
+    console.log('🔑 Fetching notifications with auth token:', authToken.substring(0, 20) + '...')
+
+    try {
+      // Set the token in the API client
+      apiClient.setToken(authToken)
+      
+      const response: any = await apiClient.getNotifications()
+      console.log('📡 API Response:', response)
+      
+      if (response && response.success) {
+        // Transform backend notifications to match frontend format
+        const transformedNotifications = (response.data || []).map((notification: any) => ({
+          id: notification.id,
+          title: notification.title,
+          message: notification.message,
+          type: notification.type,
+          date: new Date(notification.created_at).toISOString().split('T')[0],
+          time: new Date(notification.created_at).toLocaleTimeString('en-US', { 
+            hour: '2-digit', 
+            minute: '2-digit' 
+          }),
+          read: notification.read_status,
+          priority: notification.type === 'announcement' ? 'high' : 'medium',
+        }))
+        
+        setNotifications(transformedNotifications)
+        console.log('✅ Fetched notifications from backend:', transformedNotifications)
+      } else {
+        console.error('❌ API response indicates failure:', response)
+        throw new Error(response?.error || 'Failed to fetch notifications')
+      }
+    } catch (error) {
+      console.error('❌ Error fetching notifications:', error)
+      console.warn('⚠️ Backend fetch failed, using mock data')
+      setNotifications(mockNotificationsData)
+    }
+  }
+
+  // Fetch notifications on component mount
+  useEffect(() => {
+    fetchNotifications()
+  }, [authToken])
+
+  // Auto-refresh notifications every 30 seconds
+  useEffect(() => {
+    if (!authToken) return
+    
+    const interval = setInterval(fetchNotifications, 30000)
+    return () => clearInterval(interval)
+  }, [authToken])
 
   const renderPageContent = () => {
     switch (activePage) {
@@ -190,7 +291,8 @@ export default function ParentDashboard() {
     return menuItem?.title || bottomMenuItem?.title || "Dashboard"
   }
 
-  const handleNotificationClick = (notificationId: number) => {
+  const handleNotificationClick = async (notificationId: number) => {
+    // Update local state immediately for better UX
     setNotifications(prev => 
       prev.map(notification => 
         notification.id === notificationId 
@@ -198,12 +300,38 @@ export default function ParentDashboard() {
           : notification
       )
     )
+
+    // Try to mark as read in backend
+    if (authToken) {
+      try {
+        await apiClient.markNotificationAsRead(notificationId)
+        console.log('✅ Notification marked as read in backend')
+      } catch (error) {
+        console.warn('Could not mark notification as read in backend:', error)
+        // Keep the local update even if backend fails
+      }
+    }
   }
 
-  const markAllNotificationsAsRead = () => {
+  const markAllNotificationsAsRead = async () => {
+    // Update local state immediately
     setNotifications(prev => 
       prev.map(notification => ({ ...notification, read: true }))
     )
+
+    // Try to mark all as read in backend
+    if (authToken) {
+      try {
+        const unreadNotifications = notifications.filter(n => !n.read)
+        await Promise.allSettled(
+          unreadNotifications.map(n => apiClient.markNotificationAsRead(n.id))
+        )
+        console.log('✅ All notifications marked as read in backend')
+      } catch (error) {
+        console.warn('Could not mark all notifications as read in backend:', error)
+        // Keep the local update even if backend fails
+      }
+    }
   }
 
   return (

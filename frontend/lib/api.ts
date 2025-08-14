@@ -508,33 +508,92 @@ class ApiClient {
     });
   }
 
-  // Announcements endpoints
-  async getAnnouncements(): Promise<ApiResponse<Announcement[]>> {
-    return this.request('/announcements');
+  // Announcements
+  async getAnnouncements(params?: any) {
+    try {
+      const response = await this.request('/announcements', params ? { 
+        method: 'GET',
+        body: JSON.stringify(params)
+      } : { method: 'GET' })
+      return response
+    } catch (error) {
+      console.error('Error fetching announcements:', error)
+      throw error
+    }
   }
 
-  async getAnnouncement(id: number): Promise<ApiResponse<Announcement>> {
-    return this.request(`/announcements/${id}`);
+  async createAnnouncement(data: any) {
+    try {
+      const response = await this.request('/announcements', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      })
+      return response.data
+    } catch (error) {
+      console.error('Error creating announcement:', error)
+      throw error
+    }
   }
 
-  async createAnnouncement(announcementData: Omit<Announcement, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Announcement>> {
-    return this.request('/announcements', {
-      method: 'POST',
-      body: JSON.stringify(announcementData),
-    });
+  async updateAnnouncement(id: number, data: any) {
+    try {
+      const response = await this.request(`/announcements/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      })
+      return response.data
+    } catch (error) {
+      console.error('Error updating announcement:', error)
+      throw error
+    }
   }
 
-  async updateAnnouncement(id: number, announcementData: Partial<Announcement>): Promise<ApiResponse<Announcement>> {
-    return this.request(`/announcements/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(announcementData),
-    });
+  async deleteAnnouncement(id: number) {
+    try {
+      const response = await this.request(`/announcements/${id}`, {
+        method: 'DELETE',
+      })
+      return response.data
+    } catch (error) {
+      console.error('Error deleting announcement:', error)
+      throw error
+    }
   }
 
-  async deleteAnnouncement(id: number): Promise<ApiResponse> {
-    return this.request(`/announcements/${id}`, {
-      method: 'DELETE',
-    });
+  // Notifications
+  async createNotification(data: any) {
+    try {
+      const response = await this.request('/notifications', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      })
+      return response.data
+    } catch (error) {
+      console.error('Error creating notification:', error)
+      throw error
+    }
+  }
+
+  async getNotifications() {
+    try {
+      const response = await this.request('/notifications')
+      return response.data
+    } catch (error) {
+      console.error('Error fetching notifications:', error)
+      throw error
+    }
+  }
+
+  async markNotificationAsRead(id: number) {
+    try {
+      const response = await this.request(`/notifications/${id}/read`, {
+        method: 'PUT',
+      })
+      return response.data
+    } catch (error) {
+      console.error('Error marking notification as read:', error)
+      throw error
+    }
   }
 
   // Settings endpoints
@@ -586,8 +645,14 @@ class ApiClient {
     return this.request(`/registrations/${id}/documents`);
   }
 
-  async getDashboardSummary(): Promise<ApiResponse<{ totalStudents: number; activeTeachers: number; monthlyRevenue: number; attendanceRate: number | null }>> {
-    return this.request<{ totalStudents: number; activeTeachers: number; monthlyRevenue: number; attendanceRate: number | null }>('/analytics/summary');
+  // Analytics endpoints
+  async getAnalyticsSummary(): Promise<ApiResponse<{
+    totalStudents: number;
+    activeTeachers: number;
+    monthlyRevenue: number;
+    attendanceRate: number | null;
+  }>> {
+    return this.request('/analytics/summary');
   }
 
   async getAttendanceAnalytics(): Promise<ApiResponse<{
@@ -597,13 +662,249 @@ class ApiClient {
     studentAttendance: Array<{ id: string; student: string; class: string; present: number; absent: number; late: number; total: number; percentage: number; lastAbsent: string | null }>;
     alerts: Array<{ id: string; student: string; class: string; attendanceRate: number; consecutiveAbsences: number; lastAbsent: string; totalAbsences: number; totalLates: number; totalPresent: number }>;
   }>> {
-    return this.request<{
-      today: { total: number; present: number; absent: number; late: number; percentage: number };
-      yesterday: { total: number; present: number; absent: number; late: number };
-      classAttendance: Array<{ class: string; present: number; absent: number; late: number; total: number; percentage: number }>;
-      studentAttendance: Array<{ id: string; student: string; class: string; present: number; absent: number; late: number; total: number; percentage: number; lastAbsent: string | null }>;
-      alerts: Array<{ id: string; student: string; class: string; attendanceRate: number; consecutiveAbsences: number; lastAbsent: string; totalAbsences: number; totalLates: number; totalPresent: number }>;
-    }>('/analytics/attendance');
+    return this.request('/analytics/attendance');
+  }
+
+  // Dashboard summary (alias for analytics summary)
+  async getDashboardSummary(): Promise<ApiResponse<{ totalStudents: number; activeTeachers: number; monthlyRevenue: number; attendanceRate: number | null }>> {
+    return this.request('/analytics/summary');
+  }
+
+  // Events endpoints
+  async getEvents(params?: { type?: string; priority?: string; date?: string; page?: number; limit?: number }): Promise<ApiResponse<{
+    count: number;
+    total: number;
+    page: number;
+    limit: number;
+    data: Array<{
+      id: number;
+      title: string;
+      type: string;
+      date: string;
+      time: string;
+      location: string;
+      attendees: string;
+      description: string;
+      priority: string;
+      created_by: number;
+      created_at: string;
+      updated_at: string;
+    }>;
+  }>> {
+    const query = new URLSearchParams();
+    if (params?.type) query.set('type', params.type);
+    if (params?.priority) query.set('priority', params.priority);
+    if (params?.date) query.set('date', params.date);
+    if (params?.page) query.set('page', String(params.page));
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return this.request(`/events${qs ? `?${qs}` : ''}`);
+  }
+
+  async getEvent(id: number): Promise<ApiResponse<{
+    id: number;
+    title: string;
+    type: string;
+    date: string;
+    time: string;
+    location: string;
+    attendees: string;
+    description: string;
+    priority: string;
+    created_by: number;
+    created_at: string;
+    updated_at: string;
+  }>> {
+    return this.request(`/events/${id}`);
+  }
+
+  async createEvent(data: {
+    title: string;
+    type: string;
+    date: string;
+    time: string;
+    location: string;
+    attendees?: string;
+    priority: 'low' | 'medium' | 'high';
+    description?: string;
+  }): Promise<ApiResponse<{
+    id: number;
+    title: string;
+    type: string;
+    date: string;
+    time: string;
+    location: string;
+    attendees: string;
+    description: string;
+    priority: string;
+    created_by: number;
+    created_at: string;
+    updated_at: string;
+  }>> {
+    return this.request('/events', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateEvent(id: number, data: {
+    title: string;
+    type: string;
+    date: string;
+    time: string;
+    location: string;
+    attendees?: string;
+    priority: 'low' | 'medium' | 'high';
+    description?: string;
+  }): Promise<ApiResponse<{
+    id: number;
+    title: string;
+    type: string;
+    date: string;
+    time: string;
+    location: string;
+    attendees: string;
+    description: string;
+    priority: string;
+    created_by: number;
+    created_at: string;
+    updated_at: string;
+  }>> {
+    return this.request(`/events/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteEvent(id: number): Promise<ApiResponse<{ message: string }>> {
+    return this.request(`/events/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getUpcomingEvents(limit?: number): Promise<ApiResponse<{
+    count: number;
+    data: Array<{
+      id: number;
+      title: string;
+      type: string;
+      date: string;
+      time: string;
+      location: string;
+      attendees: string;
+      description: string;
+      priority: string;
+      created_at: string;
+    }>;
+  }>> {
+    const query = new URLSearchParams();
+    if (limit) query.set('limit', String(limit));
+    const qs = query.toString();
+    return this.request(`/events/upcoming${qs ? `?${qs}` : ''}`);
+  }
+
+  // Holidays endpoints
+  async getHolidays(params?: { type?: string; year?: number; page?: number; limit?: number }): Promise<ApiResponse<{
+    count: number;
+    total: number;
+    page: number;
+    limit: number;
+    data: Array<{
+      id: number;
+      name: string;
+      date: string;
+      type: string;
+      description: string;
+      created_by: number;
+      created_at: string;
+      updated_at: string;
+    }>;
+  }>> {
+    const query = new URLSearchParams();
+    if (params?.type) query.set('type', params.type);
+    if (params?.year) query.set('year', String(params.year));
+    if (params?.page) query.set('page', String(params.page));
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return this.request(`/holidays${qs ? `?${qs}` : ''}`);
+  }
+
+  async getHoliday(id: number): Promise<ApiResponse<{
+    id: number;
+    name: string;
+    date: string;
+    type: string;
+    description: string;
+    created_by: number;
+    created_at: string;
+    updated_at: string;
+  }>> {
+    return this.request(`/holidays/${id}`);
+  }
+
+  async createHoliday(data: {
+    name: string;
+    date: string;
+    type: string;
+    description?: string;
+  }): Promise<ApiResponse<{
+    id: number;
+    name: string;
+    date: string;
+    type: string;
+    description: string;
+    created_by: number;
+    created_at: string;
+    updated_at: string;
+  }>> {
+    return this.request('/holidays', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateHoliday(id: number, data: {
+    name: string;
+    date: string;
+    type: string;
+    description?: string;
+  }): Promise<ApiResponse<{
+    id: number;
+    name: string;
+    date: string;
+    type: string;
+    description: string;
+    created_by: number;
+    created_at: string;
+    updated_at: string;
+  }>> {
+    return this.request(`/holidays/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteHoliday(id: number): Promise<ApiResponse<{ message: string }>> {
+    return this.request(`/holidays/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getUpcomingHolidays(limit?: number): Promise<ApiResponse<{
+    count: number;
+    data: Array<{
+      id: number;
+      name: string;
+      date: string;
+      type: string;
+      description: string;
+      created_at: string;
+    }>;
+  }>> {
+    const query = new URLSearchParams();
+    if (limit) query.set('limit', String(limit));
+    const qs = query.toString();
+    return this.request(`/holidays/upcoming${qs ? `?${qs}` : ''}`);
   }
 
   // Academic Overview methods
