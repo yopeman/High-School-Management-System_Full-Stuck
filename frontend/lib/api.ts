@@ -578,6 +578,22 @@ class ApiClient {
     return this.request(`/assignments?class_id=${classId}`);
   }
 
+  // Download assignment as CSV
+  async downloadAssignment(assignmentId: number): Promise<Blob> {
+    const response = await fetch(`${this.baseURL}/assignments/${assignmentId}/download`, {
+      headers: {
+        'Authorization': `Bearer ${this.token}`,
+        'Accept': 'text/csv',
+      },
+    });
+    
+    if (!response.ok) {
+      throw new Error('Failed to download assignment');
+    }
+    
+    return response.blob();
+  }
+
   // Resources endpoints
   async getResources(): Promise<ApiResponse<Resource[]>> {
     return this.request('/resources');

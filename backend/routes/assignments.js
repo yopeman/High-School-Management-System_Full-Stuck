@@ -518,6 +518,135 @@ router.get('/teacher/:teacherId', protect, async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/assignments/{id}/download:
+ *   get:
+ *     summary: Download assignment details as CSV
+ *     description: Downloads assignment details and student submissions as a CSV file
+ *     tags: [Assignments]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Assignment ID to download
+ *     responses:
+ *       200:
+ *         description: CSV file download
+ *         content:
+ *           text/csv:
+ *             schema:
+ *               type: string
+ *       401:
+ *         description: Unauthorized
+ *       404:
+ *         description: Assignment not found
+ *       500:
+ *         description: Server error
+ */
+// @desc    Download assignment details
+// @route   GET /api/assignments/:id/download
+// @access  Private (Admin, Teacher)
+router.get('/:id/download', protect, authorize('admin', 'teacher'), async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Get assignment details
+    const [assignments] = await pool.execute(`
+      SELECT 
+        a.id,
+        a.title,
+        a.description,
+        a.due_date,
+        a.max_score,
+        a.created_at,
+        c.name as class_name,
+        c.grade,
+        sub.name as subject_name,
+        u.name as created_by_name
+      FROM assignments a
+      LEFT JOIN classes c ON a.class_id = c.id
+      LEFT JOIN subjects sub ON a.subject_id = sub.id
+      LEFT JOIN users u ON a.created_by = u.id
+      WHERE a.id = ?
+    `, [id]);
+
+    if (assignments.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Assignment not found'
+      });
+    }
+
+    const assignment = assignments[0];
+
+    // Create CSV content
+    const csvContent = [
+      ['Assignment Details'],
+      [''],
+      ['Title', assignment.title],
+      ['Description', assignment.description],
+      ['Class', `${assignment.grade}${assignment.class_name}`],
+      ['Subject', assignment.subject_name],
+      ['Due Date', new Date(assignment.due_date).toLocaleDateString()],
+      ['Max Score', assignment.max_score],
+      ['Created By', assignment.created_by_name],
+      ['Created At', new Date(assignment.created_at).toLocaleString()],
+      [''],
+      ['Student Submissions'],
+      ['Student Name', 'Roll Number', 'Submitted At', 'Score', 'Feedback']
+    ];
+
+    // Get submissions for this assignment
+    const [submissions] = await pool.execute(`
+      SELECT 
+        u.name as student_name,
+        st.roll_number,
+        s.submitted_at,
+        s.score,
+        s.feedback
+      FROM submissions s
+      LEFT JOIN students st ON s.student_id = st.id
+      LEFT JOIN users u ON st.user_id = u.id
+      WHERE s.assignment_id = ?
+      ORDER BY s.submitted_at DESC
+    `, [id]);
+
+    // Add submissions to CSV
+    submissions.forEach(sub => {
+      csvContent.push([
+        sub.student_name || 'N/A',
+        sub.roll_number || 'N/A',
+        sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : 'Not submitted',
+        sub.score || 'Not graded',
+        sub.feedback || 'No feedback'
+      ]);
+    });
+
+    // Convert to CSV string
+    const csvString = csvContent.map(row => 
+      row.map(cell => `"${cell || ''}"`).join(',')
+    ).join('\n');
+
+    // Set headers for CSV download
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="assignment-${id}-${assignment.title.replace(/[^a-zA-Z0-9]/g, '-')}.csv"`);
+    
+    res.send(csvString);
+
+  } catch (error) {
+    console.error('Download assignment error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Server error'
+    });
+  }
+});
+
 module.exports = router;
 
 

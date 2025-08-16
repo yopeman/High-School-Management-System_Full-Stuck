@@ -15,6 +15,7 @@ import { format } from "date-fns"
 import { Calendar } from "@/components/ui/calendar"
 import { toast } from "@/hooks/use-toast"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { apiClient } from "@/lib/api"
 import { useAuth } from "@/hooks/useAuth"
 
@@ -44,12 +45,23 @@ interface Assignment {
   subject_name: string;
 }
 
-interface UploadAssignmentsProps {
-  onAddAssignment?: (assignment: any) => void
-  assignments?: any[]
+// Type for creating new assignments - matches API client interface
+interface CreateAssignmentData {
+  title: string;
+  description: string;
+  classId: number;
+  subjectId: number;
+  dueDate: string;
+  maxGrade: number;
+  type: 'assignment' | 'exam' | 'quiz' | 'project';
+  status: 'active' | 'inactive';
 }
 
-export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadAssignmentsProps) {
+interface UploadAssignmentsProps {
+  // Component manages assignments internally
+}
+
+export function UploadAssignments({ onAddAssignment }: UploadAssignmentsProps) {
   const { user, token } = useAuth()
   const [classesData, setClassesData] = useState<ClassData[]>([])
   const [assignmentsData, setAssignmentsData] = useState<Assignment[]>([])
@@ -61,6 +73,8 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [assignmentToDelete, setAssignmentToDelete] = useState<Assignment | null>(null)
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
@@ -111,6 +125,86 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
     setFiles(files.filter((_, i) => i !== index))
   }
 
+  const handleDownloadAssignment = async (assignmentId: number) => {
+    try {
+      const blob = await apiClient.downloadAssignment(assignmentId)
+      
+      // Create download link
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `assignment-${assignmentId}.csv`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(url)
+      
+      toast({
+        title: "✅ Download Started",
+        description: "Assignment details are being downloaded as CSV.",
+      })
+    } catch (error: any) {
+      console.error('Download error:', error)
+      toast({
+        title: "❌ Download Failed",
+        description: error.message || "Failed to download assignment details.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const handleDeleteClick = (assignment: Assignment) => {
+    setAssignmentToDelete(assignment)
+    setDeleteDialogOpen(true)
+  }
+
+  const handleDeleteAssignment = async () => {
+    if (!assignmentToDelete) return
+
+    try {
+      const response = await apiClient.deleteAssignment(assignmentToDelete.id)
+      
+      if (response.success) {
+        // Remove from local state
+        setAssignmentsData(prev => prev.filter(assignment => assignment.id !== assignmentToDelete.id))
+        
+        toast({
+          title: "✅ Assignment Deleted",
+          description: "Assignment has been successfully deleted.",
+        })
+      } else {
+        throw new Error(response.error || 'Failed to delete assignment')
+      }
+    } catch (error: any) {
+      console.error('Delete error:', error)
+      toast({
+        title: "❌ Delete Failed",
+        description: error.message || "Failed to delete assignment. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setDeleteDialogOpen(false)
+      setAssignmentToDelete(null)
+    }
+  }
+
+  const handleCancelDelete = () => {
+    setDeleteDialogOpen(false)
+    setAssignmentToDelete(null)
+  }
+
+  const refreshAssignments = async () => {
+    try {
+      const response = await apiClient.getTeacherAssignments(8) // Teacher ID 8
+      if (response.success && response.data) {
+        setAssignmentsData(response.data)
+        console.log('Assignments refreshed:', response.data)
+      }
+    } catch (error) {
+      console.error('Failed to refresh assignments:', error)
+    }
+  }
+
   const handleSubmitAssignment = async () => {
     if (!assignmentTitle || !selectedClass || !dueDate || !instructions) {
       toast({
@@ -126,33 +220,54 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
     try {
       const selectedClassData = classesData.find((c) => c.classId.toString() === selectedClass)
       
-      // Create assignment data for API
-      const assignmentData = {
+      // Create assignment data for API - using camelCase as expected by API client
+      const assignmentData: CreateAssignmentData = {
         title: assignmentTitle,
         description: instructions,
-        class_id: parseInt(selectedClass),
-        subject_id: 2, // Mathematics subject ID from database
-        due_date: format(dueDate, "yyyy-MM-dd'T'HH:mm:ss"),
-        max_score: 100
+        classId: parseInt(selectedClass),
+        subjectId: 2, // Mathematics subject ID from database
+        dueDate: format(dueDate, "yyyy-MM-dd'T'HH:mm:ss"),
+        maxGrade: 100,
+        type: 'assignment',
+        status: 'active'
       }
 
       // Submit to API
       const response = await apiClient.createAssignment(assignmentData)
       
-      if (response.success) {
-        // Add to local state
-        const newAssignment = {
-          ...response.data,
+      console.log('Assignment creation response:', response)
+      
+      if (response.success && response.data) {
+        console.log('Response data:', response.data)
+        
+        // Add to local state - transform API response to match our interface
+        const newAssignment: Assignment = {
+          id: response.data.id,
+          title: response.data.title,
+          description: response.data.description,
+          class_id: response.data.classId || parseInt(selectedClass),
+          due_date: response.data.dueDate || format(dueDate, "yyyy-MM-dd"),
+          max_score: response.data.maxGrade || 100,
+          created_at: response.data.createdAt || new Date().toISOString(),
           class_name: selectedClassData?.className || "",
-          grade: selectedClassData?.classGrade || ""
+          grade: selectedClassData?.classGrade || "",
+          subject_name: "Mathematics" // Default subject name
         }
         
-        setAssignmentsData(prev => [newAssignment, ...prev])
+        console.log('Transformed assignment:', newAssignment)
         
-        // Add to shared state if callback is provided
-        if (onAddAssignment) {
-          onAddAssignment(newAssignment)
-        }
+        // Add to local state
+        setAssignmentsData(prev => {
+          console.log('Previous assignments:', prev)
+          const updated = [newAssignment, ...prev]
+          console.log('Updated assignments:', updated)
+          return updated
+        })
+        
+        // Assignment is now managed internally
+
+        // Refresh assignments list to ensure consistency
+        await refreshAssignments()
 
         toast({
           title: "Assignment Created Successfully!",
@@ -340,8 +455,23 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
 
       <Card>
         <CardHeader>
-          <CardTitle>Recent Assignments</CardTitle>
-          <CardDescription>Overview of assignments you have created.</CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Recent Assignments</CardTitle>
+              <CardDescription>Overview of assignments you have created.</CardDescription>
+            </div>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={refreshAssignments}
+              className="flex items-center gap-2"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Refresh
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <Table>
@@ -374,14 +504,28 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Button variant="ghost" size="icon">
-                      <Download className="h-4 w-4" />
-                      <span className="sr-only">Download</span>
-                    </Button>
-                    <Button variant="ghost" size="icon">
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                      <span className="sr-only">Delete</span>
-                    </Button>
+                    <div className="flex items-center gap-1">
+                      <Button 
+                        variant="ghost" 
+                        size="icon"
+                        onClick={() => handleDownloadAssignment(assignment.id)}
+                        title="Download Assignment Details"
+                        className="hover:bg-blue-50 hover:text-blue-600"
+                      >
+                        <Download className="h-4 w-4" />
+                        <span className="sr-only">Download</span>
+                      </Button>
+                      <Button 
+                        variant="ghost" 
+                        size="icon"
+                        onClick={() => handleDeleteClick(assignment)}
+                        title="Delete Assignment"
+                        className="hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                        <span className="sr-only">Delete</span>
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))
@@ -396,6 +540,50 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
           </Table>
         </CardContent>
       </Card>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-red-500" />
+              Delete Assignment
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete "{assignmentToDelete?.title}"? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="py-4">
+            <div className="bg-gray-50 p-4 rounded-lg">
+              <h4 className="font-medium text-gray-900 mb-2">Assignment Details:</h4>
+              <div className="text-sm text-gray-600 space-y-1">
+                <p><span className="font-medium">Class:</span> {assignmentToDelete?.class_name}</p>
+                <p><span className="font-medium">Due Date:</span> {assignmentToDelete?.due_date ? format(new Date(assignmentToDelete.due_date), "PPP") : 'N/A'}</p>
+                <p><span className="font-medium">Max Score:</span> {assignmentToDelete?.max_score}</p>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button 
+              variant="outline" 
+              onClick={handleCancelDelete}
+              className="flex-1 sm:flex-none"
+            >
+              Cancel
+            </Button>
+            <Button 
+              variant="destructive" 
+              onClick={handleDeleteAssignment}
+              className="flex-1 sm:flex-none"
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Delete Assignment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

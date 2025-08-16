@@ -178,48 +178,7 @@ export default function TeacherDashboard() {
     setProfileMenuOpen(false)
   }
 
-  // Shared assignments state management
-  const [assignments, setAssignments] = useState([
-    {
-      id: "assign-001",
-      title: "Algebra Review Worksheet",
-      classId: "10A",
-      className: "Grade 10A - Mathematics",
-      dueDate: "2025-08-15",
-      instructions: "Complete all problems on the worksheet. Show your work.",
-      files: [{ name: "Algebra_Worksheet.pdf", size: "1.2 MB" }],
-      status: "Active",
-    },
-    {
-      id: "assign-002",
-      title: "Geometry Chapter 3 Quiz",
-      classId: "10B",
-      className: "Grade 10B - Mathematics",
-      dueDate: "2025-08-20",
-      instructions: "Answer all questions. No calculators allowed.",
-      files: [],
-      status: "Active",
-    },
-    {
-      id: "assign-003",
-      title: "Calculus Problem Set 1",
-      classId: "10A",
-      className: "Grade 10A - Mathematics",
-      dueDate: "2025-08-10",
-      instructions: "Submit solutions for problems 1-5.",
-      files: [{ name: "Calculus_PS1.docx", size: "0.5 MB" }],
-      status: "Graded",
-    },
-  ])
-
-  const addAssignment = (newAssignment: any) => {
-    const assignmentWithId = {
-      ...newAssignment,
-      id: `assign-${Date.now()}`,
-      status: "Active",
-    }
-    setAssignments(prev => [assignmentWithId, ...prev])
-  }
+  // Assignments are now managed internally by the UploadAssignments component
 
   const sectionConfig = {
     dashboard: {
@@ -309,11 +268,11 @@ export default function TeacherDashboard() {
       case "attendance":
         return <MarkAttendance />
       case "assignments":
-        return <UploadAssignments onAddAssignment={addAssignment} assignments={assignments} />
+        return <UploadAssignments />
       case "resources":
         return <UploadResources />
       case "grade-submissions":
-        return <GradeSubmissions assignments={assignments} />
+        return <GradeSubmissions assignments={[]} />
       case "student-grades":
         return <EnterStudentGrades />
       case "reports":
