@@ -74,6 +74,29 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { ErrorBoundary } from "./error-boundary"
 import { PageLoading } from "./page-loading"
 
+// Helper function to get profile image source with localStorage priority
+function getProfileImageSrc(imagePath?: string | null, userId?: number) {
+  // First priority: localStorage image
+  if (userId) {
+    const localImage = localStorage.getItem(`admin_profile_image_${userId}`);
+    if (localImage) return localImage;
+  }
+  
+  // Second priority: server image
+  if (imagePath) {
+    if (imagePath.startsWith('http') || imagePath.startsWith('blob:')) return imagePath;
+    if (imagePath.startsWith('/uploads/')) {
+      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const baseUrl = API_BASE_URL.endsWith('/api') ? API_BASE_URL.slice(0, -4) : API_BASE_URL;
+      return `${baseUrl}${imagePath}`;
+    }
+    return imagePath;
+  }
+  
+  // Fallback to placeholder
+  return '/placeholder-user.jpg';
+}
+
 // Import all page components
 import { DashboardContent } from "./pages/dashboard-page"
 import { UsersContent } from "./pages/users-page"
@@ -158,6 +181,7 @@ const navigationItems = [
 
 function AppSidebar({ currentPage, onPageChange, onLogout }: { currentPage: string; onPageChange: (page: string) => void; onLogout: () => void }) {
   const { theme, setTheme } = useTheme()
+  const { user } = useAuth()
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
@@ -219,12 +243,12 @@ function AppSidebar({ currentPage, onPageChange, onLogout }: { currentPage: stri
                   className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                 >
                   <Avatar className="h-8 w-8 rounded-lg">
-                    <AvatarImage src="/placeholder.svg?height=32&width=32" alt="Admin" />
-                    <AvatarFallback className="rounded-lg">AD</AvatarFallback>
+                    <AvatarImage src={getProfileImageSrc(user?.profile_image, user?.id)} alt={user?.name || "Admin"} />
+                    <AvatarFallback className="rounded-lg">{user?.name?.substring(0, 2).toUpperCase() || "AD"}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-semibold">Admin User</span>
-                    <span className="truncate text-xs">admin@school.edu</span>
+                    <span className="truncate font-semibold">{user?.name || "Admin User"}</span>
+                    <span className="truncate text-xs">{user?.email || "admin@school.edu"}</span>
                   </div>
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
@@ -237,12 +261,12 @@ function AppSidebar({ currentPage, onPageChange, onLogout }: { currentPage: stri
                 <DropdownMenuLabel className="p-0 font-normal">
                   <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                     <Avatar className="h-8 w-8 rounded-lg">
-                      <AvatarImage src="/placeholder.svg?height=32&width=32" alt="Admin" />
-                      <AvatarFallback className="rounded-lg">AD</AvatarFallback>
+                      <AvatarImage src={getProfileImageSrc(user?.profile_image, user?.id)} alt={user?.name || "Admin"} />
+                      <AvatarFallback className="rounded-lg">{user?.name?.substring(0, 2).toUpperCase() || "AD"}</AvatarFallback>
                     </Avatar>
                     <div className="grid flex-1 text-left text-sm leading-tight">
-                      <span className="truncate font-semibold">Admin User</span>
-                      <span className="truncate text-xs">admin@school.edu</span>
+                      <span className="truncate font-semibold">{user?.name || "Admin User"}</span>
+                      <span className="truncate text-xs">{user?.email || "admin@school.edu"}</span>
                     </div>
                   </div>
                 </DropdownMenuLabel>
@@ -281,7 +305,26 @@ export function AdminLayout() {
   const [showNotificationPopup, setShowNotificationPopup] = useState(false)
   const [selectedNotification, setSelectedNotification] = useState<any>(null)
   const { theme, setTheme } = useTheme()
-  const { logout } = useAuth()
+  const { logout, user, setUser } = useAuth()
+
+  // Load profile image from localStorage when user changes
+  useEffect(() => {
+    if (user?.id && setUser) {
+      const savedImage = localStorage.getItem(`admin_profile_image_${user.id}`);
+      if (savedImage && user.profile_image !== savedImage) {
+        // Update the user context with the localStorage image
+        setUser({ ...user, profile_image: savedImage });
+      }
+    }
+  }, [user?.id, user, setUser]);
+
+  // Function to update profile image from localStorage
+  const updateProfileImageFromStorage = (imageUrl: string) => {
+    if (user?.id && setUser) {
+      localStorage.setItem(`admin_profile_image_${user.id}`, imageUrl);
+      setUser({ ...user, profile_image: imageUrl });
+    }
+  };
 
   // Notification state management
   const [notifications, setNotifications] = useState([
@@ -521,8 +564,8 @@ export function AdminLayout() {
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon">
                       <Avatar className="h-8 w-8">
-                        <AvatarImage src="/placeholder.svg?height=32&width=32" alt="Admin" />
-                        <AvatarFallback>AD</AvatarFallback>
+                        <AvatarImage src={getProfileImageSrc(user?.profile_image, user?.id)} alt={user?.name || "Admin"} />
+                        <AvatarFallback>{user?.name?.substring(0, 2).toUpperCase() || "AD"}</AvatarFallback>
                       </Avatar>
                     </Button>
                   </DropdownMenuTrigger>

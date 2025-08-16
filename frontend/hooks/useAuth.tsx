@@ -10,6 +10,7 @@ export interface User {
   role: 'admin' | 'teacher' | 'parent' | 'student';
   phone?: string;
   address?: string;
+  profile_image?: string;
 }
 
 interface AuthContextType {
@@ -20,6 +21,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<boolean>;
   logout: () => void;
   clearError: () => void;
+  setUser: (user: User | null) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -166,6 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     login,
     logout,
     clearError,
+    setUser,
   };
 
   return (

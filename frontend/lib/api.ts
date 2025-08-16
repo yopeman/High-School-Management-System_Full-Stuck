@@ -16,6 +16,7 @@ export interface User {
   role: 'admin' | 'teacher' | 'parent' | 'student';
   phone?: string;
   address?: string;
+  profile_image?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -248,6 +249,31 @@ class ApiClient {
 
   async getCurrentUser(): Promise<ApiResponse<User>> {
     return this.request('/auth/me');
+  }
+
+  // Profile endpoints
+  async getProfile(): Promise<ApiResponse<User>> {
+    return this.request('/profile');
+  }
+
+  async updateProfile(profileData: Partial<User>): Promise<ApiResponse<User>> {
+    return this.request('/profile', {
+      method: 'PUT',
+      body: JSON.stringify(profileData),
+    });
+  }
+
+  async uploadProfileAvatar(file: File): Promise<ApiResponse<User>> {
+    const formData = new FormData();
+    formData.append('profile_image', file);
+    
+    return this.request('/profile/image', {
+      method: 'PATCH',
+      body: formData,
+      headers: {
+        // Don't set Content-Type for FormData, let the browser set it
+      },
+    });
   }
 
   async logout(): Promise<ApiResponse> {

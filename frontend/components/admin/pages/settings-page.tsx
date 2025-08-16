@@ -19,9 +19,6 @@ import {
   Monitor,
   Sun,
   Moon,
-  User,
-  Camera,
-  Edit,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -33,6 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Separator } from "@/components/ui/separator"
+import ProfileSettings from "../settings/ProfileSettings"
 
 export function SettingsContent() {
   const { theme, setTheme } = useTheme()
@@ -43,46 +41,7 @@ export function SettingsContent() {
   const [showPassword, setShowPassword] = useState(false)
   const [autoBackup, setAutoBackup] = useState(true)
   
-  // Profile state
-  const [adminProfile, setAdminProfile] = useState({
-    firstName: "Admin",
-    lastName: "User",
-    email: "admin@springfield.edu",
-    avatar: "/placeholder-user.jpg"
-  })
-  const [isEditingProfile, setIsEditingProfile] = useState(false)
-  const [profileImage, setProfileImage] = useState<File | null>(null)
-  const [imagePreview, setImagePreview] = useState<string | null>(null)
 
-  // Profile functions
-  const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (file) {
-      setProfileImage(file)
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        setImagePreview(e.target?.result as string)
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
-  const handleSaveProfile = () => {
-    // Here you would typically save to backend
-    setAdminProfile(prev => ({
-      ...prev,
-      avatar: imagePreview || prev.avatar
-    }))
-    setIsEditingProfile(false)
-    setProfileImage(null)
-    setImagePreview(null)
-  }
-
-  const handleCancelEdit = () => {
-    setIsEditingProfile(false)
-    setProfileImage(null)
-    setImagePreview(null)
-  }
 
   return (
     <>
@@ -94,100 +53,8 @@ export function SettingsContent() {
 
       <div className="grid gap-6">
         
-        {/* Profile Settings */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <User className="h-5 w-5" />
-              Profile Settings
-            </CardTitle>
-            <CardDescription>Update your personal information and profile picture</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* Profile Picture Section */}
-            <div className="flex items-center gap-6">
-              <div className="relative">
-                <div className="h-24 w-24 rounded-full overflow-hidden border-2 border-border">
-                  <img
-                    src={imagePreview || adminProfile.avatar}
-                    alt="Admin Profile"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                {isEditingProfile && (
-                  <label className="absolute bottom-0 right-0 bg-primary text-primary-foreground rounded-full p-1 cursor-pointer hover:bg-primary/90 transition-colors">
-                    <Camera className="h-4 w-4" />
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageChange}
-                      className="hidden"
-                    />
-                  </label>
-                )}
-              </div>
-              <div className="flex-1">
-                <h3 className="font-semibold text-lg">
-                  {adminProfile.firstName} {adminProfile.lastName}
-                </h3>
-                <p className="text-sm text-muted-foreground">{adminProfile.email}</p>
-                <p className="text-xs text-muted-foreground">Administrator</p>
-              </div>
-              <Button
-                variant={isEditingProfile ? "outline" : "default"}
-                onClick={() => setIsEditingProfile(!isEditingProfile)}
-              >
-                <Edit className="mr-2 h-4 w-4" />
-                {isEditingProfile ? "Cancel" : "Edit Profile"}
-              </Button>
-            </div>
-
-            {/* Profile Form */}
-            {isEditingProfile && (
-              <div className="space-y-4 border-t pt-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="firstName">First Name</Label>
-                    <Input
-                      id="firstName"
-                      value={adminProfile.firstName}
-                      onChange={(e) => setAdminProfile(prev => ({ ...prev, firstName: e.target.value }))}
-                      placeholder="Enter first name"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="lastName">Last Name</Label>
-                    <Input
-                      id="lastName"
-                      value={adminProfile.lastName}
-                      onChange={(e) => setAdminProfile(prev => ({ ...prev, lastName: e.target.value }))}
-                      placeholder="Enter last name"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email Address</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={adminProfile.email}
-                    onChange={(e) => setAdminProfile(prev => ({ ...prev, email: e.target.value }))}
-                    placeholder="Enter email address"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button onClick={handleSaveProfile}>
-                    <Save className="mr-2 h-4 w-4" />
-                    Save Changes
-                  </Button>
-                  <Button variant="outline" onClick={handleCancelEdit}>
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                {/* Profile Settings */}
+        <ProfileSettings />
 
         {/* Appearance Settings */}
         <Card>
