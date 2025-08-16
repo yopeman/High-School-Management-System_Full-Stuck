@@ -218,8 +218,8 @@ export default function TeacherDashboard() {
       features: ["Document Upload", "Video Resources", "Study Materials", "Organization"],
     },
     "grade-submissions": {
-      title: "Grade Submissions",
-      breadcrumb: "Grade Submissions",
+      title: "Grade Assignments",
+      breadcrumb: "Grade Assignments",
       description: "Review and grade student submissions",
       features: ["Submission Review", "Grading Tools", "Feedback", "Grade Recording"],
     },

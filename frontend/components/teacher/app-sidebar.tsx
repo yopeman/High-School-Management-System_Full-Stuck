@@ -78,7 +78,7 @@ const navigationData = {
   ],
   grading: [
     {
-      title: "Grade Submissions",
+      title: "Grade Assigments",
       url: "#grade-submissions",
       icon: Award,
       badge: "8",

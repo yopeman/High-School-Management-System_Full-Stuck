@@ -644,6 +644,21 @@ class ApiClient {
     return this.request(`/resources/teacher/${teacherId}`);
   }
 
+  async getTeacherAssignmentsForGrading(teacherId: number): Promise<ApiResponse<Array<{
+    id: number;
+    title: string;
+    description: string;
+    class_id: number;
+    due_date: string;
+    max_score: number;
+    created_at: string;
+    class_name: string;
+    grade: string;
+    subject_name: string;
+  }>>> {
+    return this.request(`/assignments/teacher/${teacherId}`);
+  }
+
   // Announcements
   async getAnnouncements(params?: any) {
     try {
