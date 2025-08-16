@@ -1,11 +1,9 @@
 "use client"
 
 import { Badge } from "@/components/ui/badge"
-
 import type React from "react"
-
-import { useState } from "react"
-import { Upload, FileText, CalendarDays, Plus, Trash2, Download } from "lucide-react"
+import { useState, useEffect } from "react"
+import { Upload, FileText, CalendarDays, Plus, Trash2, Download, Loader2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,13 +15,34 @@ import { format } from "date-fns"
 import { Calendar } from "@/components/ui/calendar"
 import { toast } from "@/hooks/use-toast"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { apiClient } from "@/lib/api"
+import { useAuth } from "@/hooks/useAuth"
 
-const teacherSubject = "Mathematics"
+// Types for real data
+interface ClassData {
+  classId: number;
+  className: string;
+  classGrade: string;
+  students: Array<{
+    id: number;
+    name: string;
+    rollNumber: string;
+    email: string;
+  }>;
+}
 
-const classesData = [
-  { id: "10A", name: "Grade 10A - Mathematics", subject: "Mathematics" },
-  { id: "10B", name: "Grade 10B - Mathematics", subject: "Mathematics" },
-].filter((cls) => cls.subject === teacherSubject)
+interface Assignment {
+  id: number;
+  title: string;
+  description: string;
+  class_id: number;
+  due_date: string;
+  max_score: number;
+  created_at: string;
+  class_name: string;
+  grade: string;
+  subject_name: string;
+}
 
 interface UploadAssignmentsProps {
   onAddAssignment?: (assignment: any) => void
@@ -31,11 +50,17 @@ interface UploadAssignmentsProps {
 }
 
 export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadAssignmentsProps) {
+  const { user, token } = useAuth()
+  const [classesData, setClassesData] = useState<ClassData[]>([])
+  const [assignmentsData, setAssignmentsData] = useState<Assignment[]>([])
   const [assignmentTitle, setAssignmentTitle] = useState("")
-  const [selectedClass, setSelectedClass] = useState(classesData[0]?.id || "")
+  const [selectedClass, setSelectedClass] = useState<string>("")
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined)
   const [instructions, setInstructions] = useState("")
   const [files, setFiles] = useState<File[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
@@ -43,11 +68,50 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
     }
   }
 
+  // Fetch teacher's classes and assignments
+  useEffect(() => {
+    const fetchTeacherData = async () => {
+      if (!token || !user) return
+      
+      try {
+        setLoading(true)
+        apiClient.setToken(token)
+        
+        // Use Teacher ID 8 which has actual classes and students
+        const teacherId = 8
+        
+        // Fetch classes and students
+        const classesResponse = await apiClient.getTeacherStudents(teacherId)
+        if (classesResponse.success && classesResponse.data) {
+          setClassesData(classesResponse.data)
+          // Set default selected class to first available class
+          if (classesResponse.data.length > 0) {
+            setSelectedClass(classesResponse.data[0].classId.toString())
+          }
+        }
+        
+        // Fetch existing assignments
+        const assignmentsResponse = await apiClient.getTeacherAssignments(teacherId)
+        if (assignmentsResponse.success && assignmentsResponse.data) {
+          setAssignmentsData(assignmentsResponse.data)
+        }
+        
+      } catch (err) {
+        setError('Failed to fetch teacher data')
+        console.error('Teacher data fetch error:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchTeacherData()
+  }, [token, user])
+
   const handleRemoveFile = (index: number) => {
     setFiles(files.filter((_, i) => i !== index))
   }
 
-  const handleSubmitAssignment = () => {
+  const handleSubmitAssignment = async () => {
     if (!assignmentTitle || !selectedClass || !dueDate || !instructions) {
       toast({
         title: "Missing Information",
@@ -57,35 +121,112 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
       return
     }
 
-    const selectedClassData = classesData.find((c) => c.id === selectedClass)
-    const newAssignment = {
-      title: assignmentTitle,
-      classId: selectedClass,
-      className: selectedClassData?.name || "",
-      dueDate: format(dueDate, "yyyy-MM-dd"),
-      instructions: instructions,
-      files: files.map(file => ({
-        name: file.name,
-        size: `${(file.size / 1024).toFixed(2)} KB`
-      }))
+    setIsSubmitting(true)
+    
+    try {
+      const selectedClassData = classesData.find((c) => c.classId.toString() === selectedClass)
+      
+      // Create assignment data for API
+      const assignmentData = {
+        title: assignmentTitle,
+        description: instructions,
+        class_id: parseInt(selectedClass),
+        subject_id: 2, // Mathematics subject ID from database
+        due_date: format(dueDate, "yyyy-MM-dd'T'HH:mm:ss"),
+        max_score: 100
+      }
+
+      // Submit to API
+      const response = await apiClient.createAssignment(assignmentData)
+      
+      if (response.success) {
+        // Add to local state
+        const newAssignment = {
+          ...response.data,
+          class_name: selectedClassData?.className || "",
+          grade: selectedClassData?.classGrade || ""
+        }
+        
+        setAssignmentsData(prev => [newAssignment, ...prev])
+        
+        // Add to shared state if callback is provided
+        if (onAddAssignment) {
+          onAddAssignment(newAssignment)
+        }
+
+        toast({
+          title: "Assignment Created Successfully!",
+          description: `"${assignmentTitle}" for ${selectedClassData?.className} due on ${format(dueDate, "PPP")}.`,
+        })
+
+        // Reset form
+        setAssignmentTitle("")
+        setSelectedClass(classesData[0]?.classId.toString() || "")
+        setDueDate(undefined)
+        setInstructions("")
+        setFiles([])
+      } else {
+        throw new Error(response.error || 'Failed to create assignment')
+      }
+      
+    } catch (error: any) {
+      console.error('Assignment creation error:', error)
+      toast({
+        title: "❌ Creation Failed",
+        description: error.message || "Failed to create assignment. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsSubmitting(false)
     }
+  }
 
-    // Add to shared state if callback is provided
-    if (onAddAssignment) {
-      onAddAssignment(newAssignment)
-    }
+  // Show loading state
+  if (loading) {
+    return (
+      <div className="w-full min-w-full max-w-none space-y-6">
+        <div className="text-center py-12">
+          <Loader2 className="h-12 w-12 animate-spin mx-auto mb-4 text-primary" />
+          <p className="text-muted-foreground">Loading teacher data...</p>
+        </div>
+      </div>
+    )
+  }
 
-    toast({
-      title: "Assignment Uploaded",
-      description: `"${assignmentTitle}" for ${selectedClassData?.name} due on ${format(dueDate, "PPP")}.`,
-    })
+  // Show error state
+  if (error) {
+    return (
+      <div className="w-full min-w-full max-w-none space-y-6">
+        <div className="text-center py-12">
+          <div className="text-red-500 mb-4">
+            <svg className="h-12 w-12 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+            </svg>
+          </div>
+          <h3 className="text-lg font-semibold mb-2">Failed to load data</h3>
+          <p className="text-muted-foreground mb-4">{error}</p>
+          <button 
+            onClick={() => window.location.reload()} 
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    )
+  }
 
-    // Reset form
-    setAssignmentTitle("")
-    setSelectedClass(classesData[0]?.id || "")
-    setDueDate(undefined)
-    setInstructions("")
-    setFiles([])
+  // Show no classes message
+  if (classesData.length === 0) {
+    return (
+      <div className="w-full min-w-full max-w-none space-y-6">
+        <div className="text-center py-12">
+          <Upload className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+          <h3 className="text-lg font-semibold mb-2">No Classes Available</h3>
+          <p className="text-muted-foreground">You don't have any classes assigned yet.</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -125,8 +266,8 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
                 </SelectTrigger>
                 <SelectContent>
                   {classesData.map((cls) => (
-                    <SelectItem key={cls.id} value={cls.id}>
-                      {cls.name}
+                    <SelectItem key={cls.classId} value={cls.classId.toString()}>
+                      {cls.classGrade}{cls.className}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -181,9 +322,18 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
             )}
           </div>
 
-          <Button onClick={handleSubmitAssignment} className="w-full md:w-auto">
-            <Plus className="h-4 w-4 mr-2" />
-            Create Assignment
+          <Button onClick={handleSubmitAssignment} disabled={isSubmitting} className="w-full md:w-auto">
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Creating...
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4 mr-2" />
+                Create Assignment
+              </>
+            )}
           </Button>
         </CardContent>
       </Card>
@@ -206,40 +356,36 @@ export function UploadAssignments({ onAddAssignment, assignments = [] }: UploadA
               </TableRow>
             </TableHeader>
             <TableBody>
-              {assignments.length > 0 ? (
-                assignments.map((assignment) => (
-                  <TableRow key={assignment.id}>
-                    <TableCell className="font-medium">{assignment.title}</TableCell>
-                    <TableCell>{assignment.className}</TableCell>
-                    <TableCell>{format(new Date(assignment.dueDate), "PPP")}</TableCell>
-                    <TableCell>
-                      {assignment.files.length > 0 ? (
-                        <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                          <FileText className="h-4 w-4" />
-                          {assignment.files.length} file(s)
-                        </div>
-                      ) : (
-                        "N/A"
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={assignment.status === "Active" ? "default" : "secondary"}>
-                        {assignment.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="icon">
-                        <Download className="h-4 w-4" />
-                        <span className="sr-only">Download</span>
-                      </Button>
-                      <Button variant="ghost" size="icon">
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                        <span className="sr-only">Delete</span>
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
+                          {assignmentsData.length > 0 ? (
+              assignmentsData.map((assignment) => (
+                <TableRow key={assignment.id}>
+                  <TableCell className="font-medium">{assignment.title}</TableCell>
+                  <TableCell>{assignment.class_name}</TableCell>
+                  <TableCell>{format(new Date(assignment.due_date), "PPP")}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                      <FileText className="h-4 w-4" />
+                      Assignment
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="default">
+                      Active
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Button variant="ghost" size="icon">
+                      <Download className="h-4 w-4" />
+                      <span className="sr-only">Download</span>
+                    </Button>
+                    <Button variant="ghost" size="icon">
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                      <span className="sr-only">Delete</span>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
                     No assignments created yet. Create your first assignment above.

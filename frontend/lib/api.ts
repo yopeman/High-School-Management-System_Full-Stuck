@@ -546,6 +546,38 @@ class ApiClient {
     });
   }
 
+  // Get assignments for a teacher's classes
+  async getTeacherAssignments(teacherId: number): Promise<ApiResponse<Array<{
+    id: number;
+    title: string;
+    description: string;
+    class_id: number;
+    due_date: string;
+    max_score: number;
+    created_at: string;
+    class_name: string;
+    grade: string;
+    subject_name: string;
+  }>>> {
+    return this.request(`/assignments/teacher/${teacherId}`);
+  }
+
+  // Get assignments for a student's class
+  async getStudentAssignments(classId: number): Promise<ApiResponse<Array<{
+    id: number;
+    title: string;
+    description: string;
+    class_id: number;
+    due_date: string;
+    max_score: number;
+    created_at: string;
+    class_name: string;
+    grade: string;
+    subject_name: string;
+  }>>> {
+    return this.request(`/assignments?class_id=${classId}`);
+  }
+
   // Resources endpoints
   async getResources(): Promise<ApiResponse<Resource[]>> {
     return this.request('/resources');

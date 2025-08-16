@@ -392,6 +392,132 @@ router.delete('/:id', protect, authorize('admin', 'teacher'), async (req, res) =
   }
 });
 
+/**
+ * @swagger
+ * /api/assignments/teacher/{teacherId}:
+ *   get:
+ *     summary: Get assignments for a teacher's classes
+ *     description: Retrieves all assignments created by a specific teacher for their classes
+ *     tags: [Assignments]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: teacherId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Teacher ID to get assignments for
+ *         example: 8
+ *     responses:
+ *       200:
+ *         description: Successfully retrieved teacher assignments
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: integer
+ *                         example: 1
+ *                       title:
+ *                         type: string
+ *                         example: "Algebra Homework Chapter 5"
+ *                       description:
+ *                         type: string
+ *                         example: "Complete exercises 1-20 from Chapter 5"
+ *                       class_id:
+ *                         type: integer
+ *                         example: 1
+ *                       class_name:
+ *                         type: string
+ *                         example: "Grade 10A"
+ *                       due_date:
+ *                         type: string
+ *                         format: date-time
+ *                         example: "2024-12-20T23:59:00Z"
+ *                       max_score:
+ *                         type: number
+ *                         example: 100
+ *                       created_at:
+ *                         type: string
+ *                         format: date-time
+ *                         example: "2024-12-15T10:30:00Z"
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       404:
+ *         description: Teacher not found
+ *       500:
+ *         description: Internal server error
+ */
+// @desc    Get assignments for a teacher's classes
+// @route   GET /api/assignments/teacher/:teacherId
+// @access  Private (Teacher)
+router.get('/teacher/:teacherId', protect, async (req, res) => {
+  try {
+    const { teacherId } = req.params;
+    
+    // Verify teacher exists
+    const [teacherCheck] = await pool.execute(
+      'SELECT id FROM teachers WHERE id = ?',
+      [teacherId]
+    );
+
+    if (teacherCheck.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Teacher not found'
+      });
+    }
+
+    // Get assignments for classes taught by this teacher
+    const [assignments] = await pool.execute(`
+      SELECT 
+        a.id,
+        a.title,
+        a.description,
+        a.class_id,
+        a.due_date,
+        a.max_score,
+        a.created_at,
+        c.name as class_name,
+        c.grade,
+        sub.name as subject_name
+      FROM assignments a
+      INNER JOIN classes c ON a.class_id = c.id
+      LEFT JOIN subjects sub ON a.subject_id = sub.id
+      WHERE c.teacher_id = ?
+      ORDER BY a.due_date ASC
+    `, [teacherId]);
+
+    res.json({
+      success: true,
+      data: assignments
+    });
+
+  } catch (error) {
+    console.error('Get teacher assignments error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      stack: error.stack,
+      sqlMessage: error.sqlMessage
+    });
+    res.status(500).json({
+      success: false,
+      error: 'Server error',
+      details: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
+  }
+});
+
 module.exports = router;
 
 
