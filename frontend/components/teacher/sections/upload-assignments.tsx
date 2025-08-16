@@ -45,23 +45,21 @@ interface Assignment {
   subject_name: string;
 }
 
-// Type for creating new assignments - matches API client interface
+// Type for creating new assignments - matches backend API expectations
 interface CreateAssignmentData {
   title: string;
   description: string;
-  classId: number;
-  subjectId: number;
-  dueDate: string;
-  maxGrade: number;
-  type: 'assignment' | 'exam' | 'quiz' | 'project';
-  status: 'active' | 'inactive';
+  class_id: number;
+  subject_id: number;
+  due_date: string;
+  max_score: number;
 }
 
 interface UploadAssignmentsProps {
   // Component manages assignments internally
 }
 
-export function UploadAssignments({ onAddAssignment }: UploadAssignmentsProps) {
+export function UploadAssignments({}: UploadAssignmentsProps) {
   const { user, token } = useAuth()
   const [classesData, setClassesData] = useState<ClassData[]>([])
   const [assignmentsData, setAssignmentsData] = useState<Assignment[]>([])
@@ -220,16 +218,14 @@ export function UploadAssignments({ onAddAssignment }: UploadAssignmentsProps) {
     try {
       const selectedClassData = classesData.find((c) => c.classId.toString() === selectedClass)
       
-      // Create assignment data for API - using camelCase as expected by API client
-      const assignmentData: CreateAssignmentData = {
+      // Create assignment data for API - using snake_case as expected by backend
+      const assignmentData = {
         title: assignmentTitle,
         description: instructions,
-        classId: parseInt(selectedClass),
-        subjectId: 2, // Mathematics subject ID from database
-        dueDate: format(dueDate, "yyyy-MM-dd'T'HH:mm:ss"),
-        maxGrade: 100,
-        type: 'assignment',
-        status: 'active'
+        class_id: parseInt(selectedClass),
+        subject_id: 2, // Mathematics subject ID from database
+        due_date: format(dueDate, "yyyy-MM-dd'T'HH:mm:ss"),
+        max_score: 100
       }
 
       // Submit to API
@@ -245,10 +241,10 @@ export function UploadAssignments({ onAddAssignment }: UploadAssignmentsProps) {
           id: response.data.id,
           title: response.data.title,
           description: response.data.description,
-          class_id: response.data.classId || parseInt(selectedClass),
-          due_date: response.data.dueDate || format(dueDate, "yyyy-MM-dd"),
-          max_score: response.data.maxGrade || 100,
-          created_at: response.data.createdAt || new Date().toISOString(),
+          class_id: response.data.class_id,
+          due_date: response.data.due_date,
+          max_score: response.data.max_score,
+          created_at: response.data.created_at,
           class_name: selectedClassData?.className || "",
           grade: selectedClassData?.classGrade || "",
           subject_name: "Mathematics" // Default subject name
@@ -491,7 +487,7 @@ export function UploadAssignments({ onAddAssignment }: UploadAssignmentsProps) {
                 <TableRow key={assignment.id}>
                   <TableCell className="font-medium">{assignment.title}</TableCell>
                   <TableCell>{assignment.class_name}</TableCell>
-                  <TableCell>{format(new Date(assignment.due_date), "PPP")}</TableCell>
+                  <TableCell>{assignment.due_date ? format(new Date(assignment.due_date), "PPP") : 'N/A'}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1 text-sm text-muted-foreground">
                       <FileText className="h-4 w-4" />

@@ -49,7 +49,7 @@ router.get('/', protect, async (req, res) => {
       queryParams.push(created_by);
     }
 
-    query += ' ORDER BY a.due_date ASC';
+    query += ' ORDER BY a.created_at DESC';
 
     const [assignments] = await pool.execute(query, queryParams);
 
@@ -495,7 +495,7 @@ router.get('/teacher/:teacherId', protect, async (req, res) => {
       INNER JOIN classes c ON a.class_id = c.id
       LEFT JOIN subjects sub ON a.subject_id = sub.id
       WHERE c.teacher_id = ?
-      ORDER BY a.due_date ASC
+      ORDER BY a.created_at DESC
     `, [teacherId]);
 
     res.json({

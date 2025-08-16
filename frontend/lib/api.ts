@@ -100,13 +100,13 @@ export interface Assignment {
   id: number;
   title: string;
   description: string;
-  classId: number;
-  dueDate: string;
-  maxGrade: number;
+  class_id: number;
+  due_date: string;
+  max_score: number;
   type: 'assignment' | 'exam' | 'quiz' | 'project';
   status: 'active' | 'inactive';
-  createdAt?: string;
-  updatedAt?: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface Resource {
@@ -526,7 +526,14 @@ class ApiClient {
     return this.request(`/assignments/${id}`);
   }
 
-  async createAssignment(assignmentData: Omit<Assignment, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Assignment>> {
+  async createAssignment(assignmentData: {
+    title: string;
+    description: string;
+    class_id: number;
+    subject_id: number;
+    due_date: string;
+    max_score: number;
+  }): Promise<ApiResponse<Assignment>> {
     return this.request('/assignments', {
       method: 'POST',
       body: JSON.stringify(assignmentData),
@@ -547,18 +554,7 @@ class ApiClient {
   }
 
   // Get assignments for a teacher's classes
-  async getTeacherAssignments(teacherId: number): Promise<ApiResponse<Array<{
-    id: number;
-    title: string;
-    description: string;
-    class_id: number;
-    due_date: string;
-    max_score: number;
-    created_at: string;
-    class_name: string;
-    grade: string;
-    subject_name: string;
-  }>>> {
+  async getTeacherAssignments(teacherId: number): Promise<ApiResponse<Array<Assignment>>> {
     return this.request(`/assignments/teacher/${teacherId}`);
   }
 
