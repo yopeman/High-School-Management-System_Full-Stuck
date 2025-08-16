@@ -19,6 +19,7 @@ import {
   Monitor,
   Sun,
   Moon,
+  User,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -30,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Separator } from "@/components/ui/separator"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import ProfileSettings from "../settings/ProfileSettings"
 
 export function SettingsContent() {
@@ -54,7 +56,22 @@ export function SettingsContent() {
       <div className="grid gap-6">
         
                 {/* Profile Settings */}
-        <ProfileSettings />
+        <Accordion type="single" collapsible className="w-full">
+          <AccordionItem value="profile-settings" className="border rounded-lg">
+            <AccordionTrigger className="px-6 py-4 hover:no-underline">
+              <div className="flex items-center gap-3">
+                <User className="h-5 w-5 text-blue-600" />
+                <div className="text-left">
+                  <h3 className="text-lg font-semibold">Profile Settings</h3>
+                  <p className="text-sm text-muted-foreground">Update your personal information and profile picture</p>
+                </div>
+              </div>
+            </AccordionTrigger>
+            <AccordionContent className="px-6 pb-6">
+              <ProfileSettings />
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
 
         {/* Appearance Settings */}
         <Card>

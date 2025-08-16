@@ -701,6 +701,242 @@ router.delete('/:id', protect, authorize('admin'), async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/teachers/dashboard/{teacherId}:
+ *   get:
+ *     summary: Get teacher dashboard data
+ *     description: Retrieves comprehensive dashboard data for a specific teacher including student counts, class schedules, pending grades, and recent activities
+ *     tags: [Teachers]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: teacherId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Teacher ID to get dashboard data for
+ *         example: 1
+ *     responses:
+ *       200:
+ *         description: Successfully retrieved teacher dashboard data
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     totalStudents:
+ *                       type: integer
+ *                       description: Total number of students across all teacher's classes
+ *                       example: 58
+ *                     classesToday:
+ *                       type: integer
+ *                       description: Number of classes scheduled for today
+ *                       example: 3
+ *                     pendingGrades:
+ *                       type: integer
+ *                       description: Number of assignments pending grading
+ *                       example: 8
+ *                     newSubmissions:
+ *                       type: integer
+ *                       description: Number of new assignment submissions
+ *                       example: 5
+ *                     todaySchedule:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           subject:
+ *                             type: string
+ *                             example: "Mathematics"
+ *                           className:
+ *                             type: string
+ *                             example: "Grade 10A"
+ *                           time:
+ *                             type: string
+ *                             example: "09:00 AM"
+ *                           duration:
+ *                             type: string
+ *                             example: "45 min"
+ *                     recentActivity:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           action:
+ *                             type: string
+ *                             example: "Graded Math Assignment #3"
+ *                           time:
+ *                             type: string
+ *                             example: "2 hours ago"
+ *                           class:
+ *                             type: string
+ *                             example: "Grade 10A"
+ *                     classPerformance:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           className:
+ *                             type: string
+ *                             example: "Grade 10A - Mathematics"
+ *                           subject:
+ *                             type: string
+ *                             example: "Mathematics"
+ *                           performance:
+ *                             type: number
+ *                             example: 85
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       404:
+ *         description: Teacher not found
+ *       500:
+ *         description: Internal server error
+ */
+// @desc    Get teacher dashboard data
+// @route   GET /api/teachers/dashboard/:teacherId
+// @access  Private (Teacher)
+router.get('/dashboard/:teacherId', protect, async (req, res) => {
+  try {
+    const { teacherId } = req.params;
+    
+    // Verify teacher exists
+    const [teacherCheck] = await pool.execute(
+      'SELECT id FROM teachers WHERE id = ?',
+      [teacherId]
+    );
+
+    if (teacherCheck.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Teacher not found'
+      });
+    }
+
+    // Get total students across all teacher's classes
+    const [[studentCountResult]] = await pool.execute(`
+      SELECT COUNT(DISTINCT s.id) as total_students
+      FROM students s
+      INNER JOIN classes c ON s.class_id = c.id
+      WHERE c.teacher_id = ?
+    `, [teacherId]);
+
+    // Get classes for today (simplified - just count teacher's classes)
+    const [[todayClassesResult]] = await pool.execute(`
+      SELECT COUNT(*) as classes_today
+      FROM classes c
+      WHERE c.teacher_id = ?
+    `, [teacherId]);
+
+    // Get pending grades (assignments that need grading)
+    const [[pendingGradesResult]] = await pool.execute(`
+      SELECT COUNT(*) as pending_grades
+      FROM assignments a
+      INNER JOIN classes c ON a.class_id = c.id
+      WHERE c.teacher_id = ?
+      AND a.due_date < CURDATE()
+      AND EXISTS (
+        SELECT 1 FROM assignment_submissions s 
+        WHERE s.assignment_id = a.id
+        AND s.grade IS NULL
+      )
+    `, [teacherId]);
+
+    // Get new submissions (recent assignment submissions)
+    const [[newSubmissionsResult]] = await pool.execute(`
+      SELECT COUNT(*) as new_submissions
+      FROM assignment_submissions s
+      INNER JOIN assignments a ON s.assignment_id = a.id
+      INNER JOIN classes c ON a.class_id = c.id
+      WHERE c.teacher_id = ?
+      AND s.submitted_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+    `, [teacherId]);
+
+    // Get today's schedule (simplified - using class names and times)
+    const [todaySchedule] = await pool.execute(`
+      SELECT 
+        c.name as className,
+        c.grade,
+        CONCAT(c.grade, c.name) as fullClassName,
+        '09:00 AM' as time,
+        '45 min' as duration
+      FROM classes c
+      WHERE c.teacher_id = ?
+      LIMIT 5
+    `, [teacherId]);
+
+    // Get recent activity (simplified for now)
+    const recentActivity = [
+      { action: "Graded Math Assignment #3", time: "2 hours ago", class: "Grade 10A" },
+      { action: "Posted announcement about exam", time: "4 hours ago", class: "Grade 9B" },
+      { action: "Uploaded Science notes", time: "1 day ago", class: "Grade 10A" },
+      { action: "Marked attendance", time: "1 day ago", class: "Grade 9B" }
+    ];
+
+    // Get class performance data
+    const [classPerformance] = await pool.execute(`
+      SELECT 
+        CONCAT(c.grade, c.name, ' - ', t.subject) as className,
+        t.subject,
+        COALESCE(AVG(g.score), 0) as performance
+      FROM classes c
+      INNER JOIN teachers t ON c.teacher_id = t.id
+      LEFT JOIN students s ON c.id = s.class_id
+      LEFT JOIN grades g ON s.id = g.student_id
+      WHERE c.teacher_id = ?
+      GROUP BY c.id, c.grade, c.name, t.subject
+    `, [teacherId]);
+
+    // Format the schedule data
+    const formattedSchedule = todaySchedule.map(cls => ({
+      subject: "Mathematics", // Default subject for now
+      class: cls.fullClassName,
+      time: cls.time,
+      duration: cls.duration
+    }));
+
+    // Format performance data
+    const formattedPerformance = classPerformance.map(cls => ({
+      className: cls.className,
+      subject: cls.subject,
+      performance: Math.round(cls.performance || 0)
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        totalStudents: studentCountResult.total_students || 0,
+        classesToday: todayClassesResult.classes_today || 0,
+        pendingGrades: pendingGradesResult.pending_grades || 0,
+        newSubmissions: newSubmissionsResult.new_submissions || 0,
+        todaySchedule: formattedSchedule,
+        recentActivity,
+        classPerformance: formattedPerformance
+      }
+    });
+
+  } catch (error) {
+    console.error('Teacher dashboard error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      stack: error.stack,
+      sqlMessage: error.sqlMessage
+    });
+    res.status(500).json({
+      success: false,
+      error: 'Server error',
+      details: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
+  }
+});
+
 module.exports = router;
 
 

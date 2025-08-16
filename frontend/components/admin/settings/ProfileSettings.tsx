@@ -129,26 +129,32 @@ export default function ProfileSettings() {
   if (!user) return <div className="p-4">{loading ? 'Loading...' : 'No profile data'}</div>;
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
+    <div className="max-w-4xl mx-auto">
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <h2 className="text-2xl font-semibold mb-6 text-gray-900 dark:text-white">Profile Settings</h2>
+        <h2 className="text-xl font-semibold mb-4 text-gray-900 dark:text-white">Personal Information</h2>
 
-        <div className="mb-6">
-          <div className="relative inline-block">
-            <img 
-              src={getImageSrc(user?.profile_image, localProfileImage)} 
-              alt="avatar" 
-              className="h-24 w-24 rounded-full object-cover border-2 border-gray-200 dark:border-gray-700" 
-            />
-            {avatarFile && (
-              <div className="absolute inset-0 bg-black bg-opacity-50 rounded-full flex items-center justify-center">
-                <span className="text-white text-xs text-center">Preview</span>
-              </div>
-            )}
+        <div className="mb-3">
+          <div className="flex items-center gap-4">
+            <div className="relative inline-block">
+              <img 
+                src={getImageSrc(user?.profile_image, localProfileImage)} 
+                alt="avatar" 
+                className="h-20 w-20 rounded-full object-cover border-2 border-gray-200 dark:border-gray-700" 
+              />
+              {avatarFile && (
+                <div className="absolute inset-0 bg-black bg-opacity-50 rounded-full flex items-center justify-center">
+                  <span className="text-white text-xs text-center">Preview</span>
+                </div>
+              )}
+            </div>
+            <div>
+              <h3 className="font-medium text-gray-900 dark:text-white">{user?.name || 'Admin User'}</h3>
+              <p className="text-sm text-gray-500 dark:text-gray-400">{user?.email || 'admin@school.edu'}</p>
+            </div>
           </div>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Name</label>
             <input 
@@ -215,7 +221,7 @@ export default function ProfileSettings() {
             </div>
           </div>
 
-          <div className="flex space-x-3 pt-6">
+          <div className="flex space-x-3 pt-4">
             <button 
               className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors" 
               onClick={handleSave} 

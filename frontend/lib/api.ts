@@ -369,6 +369,32 @@ class ApiClient {
     });
   }
 
+  // Teacher dashboard endpoint
+  async getTeacherDashboard(teacherId: number): Promise<ApiResponse<{
+    totalStudents: number;
+    classesToday: number;
+    pendingGrades: number;
+    newSubmissions: number;
+    todaySchedule: Array<{
+      subject: string;
+      class: string;
+      time: string;
+      duration: string;
+    }>;
+    recentActivity: Array<{
+      action: string;
+      time: string;
+      class: string;
+    }>;
+    classPerformance: Array<{
+      className: string;
+      subject: string;
+      performance: number;
+    }>;
+  }>> {
+    return this.request(`/teachers/dashboard/${teacherId}`);
+  }
+
   // Classes endpoints
   async getClasses(): Promise<ApiResponse<Class[]>> {
     return this.request('/classes');
