@@ -395,6 +395,21 @@ class ApiClient {
     return this.request(`/teachers/dashboard/${teacherId}`);
   }
 
+  // Get students for a teacher's classes
+  async getTeacherStudents(teacherId: number): Promise<ApiResponse<Array<{
+    classId: number;
+    className: string;
+    classGrade: string;
+    students: Array<{
+      id: number;
+      name: string;
+      rollNumber: string;
+      email: string;
+    }>;
+  }>>> {
+    return this.request(`/teachers/${teacherId}/students`);
+  }
+
   // Classes endpoints
   async getClasses(): Promise<ApiResponse<Class[]>> {
     return this.request('/classes');

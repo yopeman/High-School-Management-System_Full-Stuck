@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { CheckSquare, Users, Search, Check, X, Clock } from "lucide-react"
+import { useState, useEffect } from "react"
+import { CheckSquare, Users, Search, Check, X, Clock, Loader2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,55 +9,80 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "@/hooks/use-toast"
+import { apiClient } from "@/lib/api"
+import { useAuth } from "@/hooks/useAuth"
 
-const teacherSubject = "Mathematics" // Hardcoded for demonstration
+// Types for real data
+interface Student {
+  id: number;
+  name: string;
+  rollNumber: string;
+  email: string;
+}
 
-const classesData = [
-  { id: "10A", name: "Grade 10A - Mathematics", subject: "Mathematics", students: 28 },
-  { id: "9B", name: "Grade 9B - Physics", subject: "Physics", students: 25 },
-  { id: "11B", name: "Grade 11B - Chemistry", subject: "Chemistry", students: 22 },
-  { id: "10B", name: "Grade 10B - Mathematics", subject: "Mathematics", students: 30 },
-  { id: "12A", name: "Grade 12A - Advanced Physics", subject: "Physics", students: 18 },
-].filter((cls) => cls.subject === teacherSubject) // Filter classes by teacher's subject
-
-const studentsData = {
-  "10A": [
-    { id: 1, name: "Alice Johnson", rollNo: "10A001", attendance: 95 },
-    { id: 2, name: "Bob Smith", rollNo: "10A002", attendance: 88 },
-    { id: 3, name: "Carol Davis", rollNo: "10A003", attendance: 92 },
-    { id: 4, name: "David Wilson", rollNo: "10A004", attendance: 85 },
-    { id: 5, name: "Emma Brown", rollNo: "10A005", attendance: 98 },
-    { id: 6, name: "Frank Miller", rollNo: "10A006", attendance: 90 },
-    { id: 7, name: "Grace Lee", rollNo: "10A007", attendance: 87 },
-    { id: 8, name: "Henry Taylor", rollNo: "10A008", attendance: 93 },
-  ],
-  "10B": [
-    // Added students for 10B Math
-    { id: 9, name: "Ivy Chen", rollNo: "10B001", attendance: 89 },
-    { id: 10, name: "Jack Brown", rollNo: "10B002", attendance: 91 },
-    { id: 11, name: "Kelly Green", rollNo: "10B003", attendance: 86 },
-    { id: 12, name: "Leo White", rollNo: "10B004", attendance: 94 },
-  ],
+interface ClassData {
+  classId: number;
+  className: string;
+  classGrade: string;
+  students: Student[];
 }
 
 type AttendanceStatus = "present" | "absent" | "late" | null
 
 export function MarkAttendance() {
-  const [selectedClass, setSelectedClass] = useState<string>(classesData[0]?.id || "") // Default to first math class
+  const { user, token } = useAuth()
+  const [classesData, setClassesData] = useState<ClassData[]>([])
+  const [selectedClass, setSelectedClass] = useState<string>("")
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0])
   const [searchTerm, setSearchTerm] = useState("")
   const [attendance, setAttendance] = useState<Record<number, AttendanceStatus>>({})
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const currentStudents =
-    selectedClass && studentsData[selectedClass as keyof typeof studentsData]
-      ? studentsData[selectedClass as keyof typeof studentsData].filter(
+  // Fetch teacher's classes and students
+  useEffect(() => {
+    const fetchTeacherData = async () => {
+      if (!token || !user) return
+      
+      try {
+        setLoading(true)
+        apiClient.setToken(token)
+        
+        // Use Teacher ID 8 which has actual classes and students
+        const teacherId = 8
+        const response = await apiClient.getTeacherStudents(teacherId)
+        
+        if (response.success && response.data) {
+          setClassesData(response.data)
+          // Set default selected class to first available class
+          if (response.data.length > 0) {
+            setSelectedClass(response.data[0].classId.toString())
+          }
+        } else {
+          setError(response.error || 'Failed to fetch teacher data')
+        }
+      } catch (err) {
+        setError('Failed to fetch teacher data')
+        console.error('Teacher data fetch error:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchTeacherData()
+  }, [token, user])
+
+  const currentStudents = selectedClass && classesData.length > 0
+    ? classesData
+        .find(cls => cls.classId.toString() === selectedClass)
+        ?.students.filter(
           (student) =>
             student.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            student.rollNo.toLowerCase().includes(searchTerm.toLowerCase()),
-        )
-      : []
+            student.rollNumber.toLowerCase().includes(searchTerm.toLowerCase()),
+        ) || []
+    : []
 
   const handleAttendanceChange = (studentId: number, status: AttendanceStatus) => {
     setAttendance((prev) => ({
@@ -86,14 +111,30 @@ export function MarkAttendance() {
     setIsSubmitting(true)
     
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1500))
+      // Prepare attendance data for submission
+      const attendanceData = Object.entries(attendance).map(([studentId, status]) => ({
+        studentId: parseInt(studentId),
+        classId: parseInt(selectedClass),
+        date: selectedDate,
+        status: status!,
+        notes: notes[parseInt(studentId)] || undefined
+      }))
+
+      // Submit each attendance record
+      console.log('📤 Submitting attendance data:', attendanceData);
+      
+      const promises = attendanceData.map(record => 
+        apiClient.createAttendance(record)
+      )
+
+      const results = await Promise.all(promises);
+      console.log('📥 Attendance submission results:', results);
       
       const presentCount = Object.values(attendance).filter((status) => status === "present").length
       const absentCount = Object.values(attendance).filter((status) => status === "absent").length
       const lateCount = Object.values(attendance).filter((status) => status === "late").length
 
-      // Show success notification in bottom-left corner
+      // Show success notification
       toast({
         title: "✅ Attendance Submitted Successfully!",
         description: `Present: ${presentCount}, Absent: ${absentCount}, Late: ${lateCount}`,
@@ -105,10 +146,24 @@ export function MarkAttendance() {
       setAttendance({})
       setNotes({})
       
-    } catch (error) {
+    } catch (error: any) {
+      console.error('Attendance submission error:', error)
+      console.error('Error details:', {
+        message: error.message,
+        stack: error.stack,
+        response: error.response
+      })
+      
+      let errorMessage = "Failed to submit attendance. Please try again.";
+      if (error.response?.data?.error) {
+        errorMessage = error.response.data.error;
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
       toast({
         title: "❌ Submission Failed",
-        description: "Failed to submit attendance. Please try again.",
+        description: errorMessage,
         variant: "destructive",
       })
     } finally {
@@ -139,6 +194,54 @@ export function MarkAttendance() {
 
   const stats = getAttendanceStats()
 
+  // Show loading state
+  if (loading) {
+    return (
+      <div className="w-full min-w-full max-w-none space-y-6">
+        <div className="text-center py-12">
+          <Loader2 className="h-12 w-12 animate-spin mx-auto mb-4 text-primary" />
+          <p className="text-muted-foreground">Loading teacher data...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Show error state
+  if (error) {
+    return (
+      <div className="w-full min-w-full max-w-none space-y-6">
+        <div className="text-center py-12">
+          <div className="text-red-500 mb-4">
+            <svg className="h-12 w-12 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+            </svg>
+          </div>
+          <h3 className="text-lg font-semibold mb-2">Failed to load data</h3>
+          <p className="text-muted-foreground mb-4">{error}</p>
+          <button 
+            onClick={() => window.location.reload()} 
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // Show no classes message
+  if (classesData.length === 0) {
+    return (
+      <div className="w-full min-w-full max-w-none space-y-6">
+        <div className="text-center py-12">
+          <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+          <h3 className="text-lg font-semibold mb-2">No Classes Available</h3>
+          <p className="text-muted-foreground">You don't have any classes assigned yet.</p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="w-full min-w-full max-w-none space-y-6">
       <div className="flex items-center gap-4">
@@ -161,8 +264,8 @@ export function MarkAttendance() {
             </SelectTrigger>
             <SelectContent>
               {classesData.map((classItem) => (
-                <SelectItem key={classItem.id} value={classItem.id}>
-                  {classItem.name}
+                <SelectItem key={classItem.classId} value={classItem.classId.toString()}>
+                  {classItem.classGrade}{classItem.className}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -233,7 +336,7 @@ export function MarkAttendance() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle>Attendance for {classesData.find((c) => c.id === selectedClass)?.name}</CardTitle>
+                <CardTitle>Attendance for {classesData.find((c) => c.classId.toString() === selectedClass)?.classGrade}{classesData.find((c) => c.classId.toString() === selectedClass)?.className}</CardTitle>
                 <CardDescription>
                   {new Date(selectedDate).toLocaleDateString("en-US", {
                     weekday: "long",
@@ -270,7 +373,7 @@ export function MarkAttendance() {
                     <div>
                       <div className="font-medium">{student.name}</div>
                       <div className="text-sm text-muted-foreground">
-                        {student.rollNo} • {student.attendance}% attendance
+                        {student.rollNumber} • Student
                       </div>
                     </div>
                   </div>

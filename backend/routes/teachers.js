@@ -937,6 +937,154 @@ router.get('/dashboard/:teacherId', protect, async (req, res) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/teachers/{teacherId}/students:
+ *   get:
+ *     summary: Get students for a teacher's classes
+ *     description: Retrieves all students enrolled in classes taught by a specific teacher
+ *     tags: [Teachers]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: teacherId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: Teacher ID to get students for
+ *         example: 8
+ *     responses:
+ *       200:
+ *         description: Successfully retrieved students list
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       classId:
+ *                         type: integer
+ *                         example: 1
+ *                       className:
+ *                         type: string
+ *                         example: "Grade 10A"
+ *                       classGrade:
+ *                         type: string
+ *                         example: "10"
+ *                       students:
+ *                         type: array
+ *                         items:
+ *                           type: object
+ *                           properties:
+ *                             id:
+ *                               type: integer
+ *                               example: 1
+ *                             name:
+ *                               type: string
+ *                               example: "John Doe"
+ *                             rollNumber:
+ *                               type: string
+ *                               example: "10A001"
+ *                             email:
+ *                               type: string
+ *                               example: "john.doe@school.com"
+ *       401:
+ *         description: Unauthorized - Invalid or missing token
+ *       404:
+ *         description: Teacher not found
+ *       500:
+ *         description: Internal server error
+ */
+// @desc    Get students for a teacher's classes
+// @route   GET /api/teachers/:teacherId/students
+// @access  Private (Teacher)
+router.get('/:teacherId/students', protect, async (req, res) => {
+  try {
+    const { teacherId } = req.params;
+    
+    // Verify teacher exists
+    const [teacherCheck] = await pool.execute(
+      'SELECT id FROM teachers WHERE id = ?',
+      [teacherId]
+    );
+
+    if (teacherCheck.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Teacher not found'
+      });
+    }
+
+    // Get all classes taught by this teacher with their students
+    const [classesWithStudents] = await pool.execute(`
+      SELECT 
+        c.id as classId,
+        c.name as className,
+        c.grade as classGrade,
+        s.id as studentId,
+        s.roll_number as rollNumber,
+        u.name as studentName,
+        u.email as studentEmail
+      FROM classes c
+      LEFT JOIN students s ON c.id = s.class_id
+      LEFT JOIN users u ON s.user_id = u.id
+      WHERE c.teacher_id = ?
+      ORDER BY c.grade, c.name, u.name
+    `, [teacherId]);
+
+    // Group students by class
+    const classesData = {};
+    classesWithStudents.forEach(row => {
+      if (!classesData[row.classId]) {
+        classesData[row.classId] = {
+          classId: row.classId,
+          className: row.className,
+          classGrade: row.classGrade,
+          students: []
+        };
+      }
+      
+      if (row.studentId) { // Only add if student exists
+        classesData[row.classId].students.push({
+          id: row.studentId,
+          name: row.studentName,
+          rollNumber: row.rollNumber,
+          email: row.studentEmail
+        });
+      }
+    });
+
+    // Convert to array and filter out classes with no students
+    const result = Object.values(classesData).filter(cls => cls.students.length > 0);
+
+    res.json({
+      success: true,
+      data: result
+    });
+
+  } catch (error) {
+    console.error('Get teacher students error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      stack: error.stack,
+      sqlMessage: error.sqlMessage
+    });
+    res.status(500).json({
+      success: false,
+      error: 'Server error',
+      details: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
+  }
+});
+
 module.exports = router;
 
 
