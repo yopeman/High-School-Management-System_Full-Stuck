@@ -435,14 +435,14 @@ export function GradeSubmissions({}: GradeSubmissionsProps) {
       {/* Grading Modal */}
       {gradingSubmission && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-            <h3 className="text-lg font-semibold mb-4">
+          <div className="bg-gray-900 border border-gray-700 rounded-lg p-6 w-full max-w-md mx-4 text-white">
+            <h3 className="text-lg font-semibold mb-4 text-white">
               Grade {gradingSubmission.student_name}'s Submission
             </h3>
             
             <div className="space-y-4">
               <div>
-                <Label htmlFor="gradeInput">Grade (0-100)</Label>
+                <Label htmlFor="gradeInput" className="text-gray-200">Grade (0-100)</Label>
                 <Input
                   id="gradeInput"
                   type="number"
@@ -451,17 +451,19 @@ export function GradeSubmissions({}: GradeSubmissionsProps) {
                   value={gradeInput}
                   onChange={(e) => setGradeInput(e.target.value)}
                   placeholder="Enter grade"
+                  className="bg-gray-800 border-gray-600 text-white placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500"
                 />
               </div>
               
               <div>
-                <Label htmlFor="feedbackInput">Feedback</Label>
+                <Label htmlFor="feedbackInput" className="text-gray-200">Feedback</Label>
                 <Textarea
                   id="feedbackInput"
                   value={feedbackInput}
                   onChange={(e) => setFeedbackInput(e.target.value)}
                   placeholder="Provide feedback for the student"
                   rows={4}
+                  className="bg-gray-800 border-gray-600 text-white placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500"
                 />
               </div>
             </div>
@@ -470,14 +472,14 @@ export function GradeSubmissions({}: GradeSubmissionsProps) {
               <Button
                 variant="outline"
                 onClick={handleCancelGrading}
-                className="flex-1"
+                className="flex-1 border-gray-600 text-gray-200 hover:bg-gray-800 hover:text-white"
               >
                 Cancel
               </Button>
               <Button
                 onClick={handleSubmitGrade}
                 disabled={isSubmitting || !gradeInput || !feedbackInput}
-                className="flex-1"
+                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
               >
                 {isSubmitting ? (
                   <>
