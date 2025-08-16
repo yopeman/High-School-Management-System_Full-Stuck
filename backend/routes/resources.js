@@ -390,6 +390,68 @@ router.delete('/:id', protect, authorize('admin', 'teacher'), async (req, res) =
   }
 });
 
+// @desc    Get resources for a teacher's classes
+// @route   GET /api/resources/teacher/:teacherId
+// @access  Private (Teacher)
+router.get('/teacher/:teacherId', protect, async (req, res) => {
+  try {
+    const { teacherId } = req.params;
+    
+    // Verify teacher exists
+    const [teacherCheck] = await pool.execute(
+      'SELECT id FROM teachers WHERE id = ?',
+      [teacherId]
+    );
+
+    if (teacherCheck.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Teacher not found'
+      });
+    }
+
+    // Get resources for classes taught by this teacher
+    const [resources] = await pool.execute(`
+      SELECT 
+        r.id,
+        r.title,
+        r.description,
+        r.file_path,
+        r.file_type,
+        r.file_size,
+        r.class_id,
+        r.subject_id,
+        r.created_at,
+        c.name as class_name,
+        c.grade,
+        sub.name as subject_name
+      FROM resources r
+      INNER JOIN classes c ON r.class_id = c.id
+      LEFT JOIN subjects sub ON r.subject_id = sub.id
+      WHERE c.teacher_id = ?
+      ORDER BY r.created_at DESC
+    `, [teacherId]);
+
+    res.json({
+      success: true,
+      data: resources
+    });
+
+  } catch (error) {
+    console.error('Get teacher resources error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      stack: error.stack,
+      sqlMessage: error.sqlMessage
+    });
+    res.status(500).json({
+      success: false,
+      error: 'Server error',
+      details: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
+  }
+});
+
 module.exports = router;
 
 

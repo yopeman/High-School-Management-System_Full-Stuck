@@ -599,7 +599,15 @@ class ApiClient {
     return this.request(`/resources/${id}`);
   }
 
-  async createResource(resourceData: Omit<Resource, 'id' | 'createdAt' | 'updatedAt'>): Promise<ApiResponse<Resource>> {
+  async createResource(resourceData: {
+    title: string;
+    description: string;
+    file_path: string;
+    file_type: string;
+    file_size: number;
+    class_id: number;
+    subject_id: number;
+  }): Promise<ApiResponse<Resource>> {
     return this.request('/resources', {
       method: 'POST',
       body: JSON.stringify(resourceData),
@@ -617,6 +625,23 @@ class ApiClient {
     return this.request(`/resources/${id}`, {
       method: 'DELETE',
     });
+  }
+
+  async getTeacherResources(teacherId: number): Promise<ApiResponse<Array<{
+    id: number;
+    title: string;
+    description: string;
+    file_path: string;
+    file_type: string;
+    file_size: number;
+    class_id: number;
+    subject_id: number;
+    created_at: string;
+    class_name: string;
+    grade: string;
+    subject_name: string;
+  }>>> {
+    return this.request(`/resources/teacher/${teacherId}`);
   }
 
   // Announcements
