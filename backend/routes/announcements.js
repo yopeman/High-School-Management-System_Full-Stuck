@@ -10,6 +10,10 @@ const router = express.Router();
 // @access  Private
 router.get('/', protect, async (req, res) => {
   try {
+    console.log('🔍 GET /api/announcements called');
+    console.log('👤 User from token:', req.user);
+    console.log('📝 Query parameters:', req.query);
+    
     const { type, target_audience, class_id, created_by } = req.query;
     let query = `
       SELECT 
@@ -19,6 +23,7 @@ router.get('/', protect, async (req, res) => {
         a.type,
         a.target_audience,
         a.class_id,
+        a.created_by,
         a.created_at,
         c.name as class_name,
         c.grade,
@@ -48,23 +53,30 @@ router.get('/', protect, async (req, res) => {
     if (created_by) {
       query += ' AND a.created_by = ?';
       queryParams.push(created_by);
+      console.log('🔍 Filtering by created_by:', created_by);
     }
 
-    // Filter based on user role and target audience
-    if (req.user.role === 'student') {
-      query += ' AND (a.target_audience IN ("all", "students") OR a.class_id IN (SELECT id FROM classes WHERE name = (SELECT class FROM students WHERE user_id = ?)))';
-      queryParams.push(req.user.id);
-    } else if (req.user.role === 'parent') {
-      query += ' AND (a.target_audience IN ("all", "parents") OR a.class_id IN (SELECT id FROM classes WHERE name = (SELECT class FROM students WHERE parent_id = ?)))';
-      queryParams.push(req.user.id);
-    } else if (req.user.role === 'teacher') {
-      query += ' AND (a.target_audience IN ("all", "teachers") OR a.class_id IN (SELECT id FROM classes WHERE teacher_id = (SELECT id FROM teachers WHERE user_id = ?)))';
-      queryParams.push(req.user.id);
+    // Only apply role-based filtering if no specific created_by is requested
+    if (!created_by) {
+      if (req.user.role === 'student') {
+        query += ' AND (a.target_audience IN ("all", "students") OR a.class_id IN (SELECT id FROM classes WHERE name = (SELECT class FROM students WHERE user_id = ?)))';
+        queryParams.push(req.user.id);
+      } else if (req.user.role === 'parent') {
+        query += ' AND (a.target_audience IN ("all", "parents") OR a.class_id IN (SELECT id FROM classes WHERE name = (SELECT class FROM students WHERE parent_id = ?)))';
+        queryParams.push(req.user.id);
+      } else if (req.user.role === 'teacher') {
+        query += ' AND (a.target_audience IN ("all", "teachers") OR a.class_id IN (SELECT id FROM classes WHERE teacher_id = (SELECT id FROM teachers WHERE user_id = ?)))';
+        queryParams.push(req.user.id);
+      }
     }
 
     query += ' ORDER BY a.created_at DESC';
+    
+    console.log('🔍 Final SQL query:', query);
+    console.log('🔍 Query parameters:', queryParams);
 
     const [announcements] = await pool.execute(query, queryParams);
+    console.log('📊 Found announcements:', announcements.length);
 
     res.json({
       success: true,
@@ -95,6 +107,7 @@ router.get('/:id', protect, async (req, res) => {
         a.type,
         a.target_audience,
         a.class_id,
+        a.created_by,
         a.created_at,
         c.name as class_name,
         c.grade,
@@ -163,6 +176,10 @@ router.post('/', protect, authorize('admin', 'teacher'), [
   body('target_audience').isIn(['all', 'students', 'parents', 'teachers', 'admins']).withMessage('Valid target audience is required')
 ], async (req, res) => {
   try {
+    console.log('📝 POST /api/announcements called');
+    console.log('👤 User from token:', req.user);
+    console.log('📝 Request body:', req.body);
+    
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       return res.status(400).json({
@@ -178,6 +195,15 @@ router.post('/', protect, authorize('admin', 'teacher'), [
       target_audience,
       class_id
     } = req.body;
+
+    console.log('🔍 Creating announcement with data:', {
+      title,
+      content,
+      type,
+      target_audience,
+      class_id,
+      created_by: req.user.id
+    });
 
     // Check if class exists (if provided)
     if (class_id) {
@@ -200,6 +226,8 @@ router.post('/', protect, authorize('admin', 'teacher'), [
       VALUES (?, ?, ?, ?, ?, ?)
     `, [title, content, type, target_audience, class_id || null, req.user.id]);
 
+    console.log('✅ Announcement created with ID:', result.insertId);
+
     // Get created announcement
     const [newAnnouncements] = await pool.execute(`
       SELECT 
@@ -209,6 +237,7 @@ router.post('/', protect, authorize('admin', 'teacher'), [
         a.type,
         a.target_audience,
         a.class_id,
+        a.created_by,
         a.created_at,
         c.name as class_name,
         c.grade,
@@ -218,6 +247,8 @@ router.post('/', protect, authorize('admin', 'teacher'), [
       LEFT JOIN users u ON a.created_by = u.id
       WHERE a.id = ?
     `, [result.insertId]);
+
+    console.log('📋 Created announcement data:', newAnnouncements[0]);
 
     res.status(201).json({
       success: true,
@@ -329,6 +360,7 @@ router.put('/:id', protect, authorize('admin', 'teacher'), [
         a.type,
         a.target_audience,
         a.class_id,
+        a.created_by,
         a.created_at,
         c.name as class_name,
         c.grade,

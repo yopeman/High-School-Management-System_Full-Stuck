@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Megaphone, Plus, Pin, Trash2, Edit, Save, X } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox"
 import { toast } from "@/hooks/use-toast"
 import { format } from "date-fns"
+import { useAuth } from "@/hooks/useAuth"
+import { apiClient } from "@/lib/api"
 
 const teacherSubject = "Mathematics"
 
@@ -19,53 +21,87 @@ const classesData = [
   { id: "10B", name: "Grade 10B - Mathematics", subject: "Mathematics" },
 ].filter((cls) => cls.subject === teacherSubject)
 
-const mockAnnouncements = [
-  {
-    id: "ann-001",
-    title: "Midterm Exam Schedule Update",
-    message:
-      "Please note the revised schedule for the Mathematics midterm exam. It will now be held on August 25th at 9:00 AM in Room 201.",
-    classId: "10A",
-    className: "Grade 10A - Mathematics",
-    date: "2025-08-10",
-    isPinned: true,
-  },
-  {
-    id: "ann-002",
-    title: "Homework Submission Reminder",
-    message: "Remember to submit your Chapter 5 homework by end of day today.",
-    classId: "10B",
-    className: "Grade 10B - Mathematics",
-    date: "2025-08-12",
-    isPinned: false,
-  },
-  {
-    id: "ann-003",
-    title: "Extra Credit Opportunity",
-    message: "An optional extra credit assignment on advanced algebra will be posted tomorrow.",
-    classId: "10A",
-    className: "Grade 10A - Mathematics",
-    date: "2025-08-08",
-    isPinned: false,
-  },
-]
+interface Announcement {
+  id: number;
+  title: string;
+  content: string;
+  type: 'general' | 'class' | 'exam' | 'event';
+  target_audience: 'all' | 'students' | 'parents' | 'teachers' | 'admins';
+  class_id?: number;
+  class_name?: string;
+  grade?: string;
+  created_by: number;
+  created_by_name?: string;
+  created_at: string;
+}
 
 export function PostAnnouncements() {
+  const { user } = useAuth()
   const [announcementTitle, setAnnouncementTitle] = useState("")
   const [announcementMessage, setAnnouncementMessage] = useState("")
   const [targetClass, setTargetClass] = useState("")
-  const [isPinned, setIsPinned] = useState(false)
-  const [announcements, setAnnouncements] = useState(mockAnnouncements)
+  const [announcementType, setAnnouncementType] = useState<'general' | 'class' | 'exam' | 'event'>('general')
+  const [targetAudience, setTargetAudience] = useState<'all' | 'students' | 'parents' | 'teachers' | 'admins'>('all')
+  const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const [isLoading, setIsLoading] = useState(false)
   
   // Edit state management
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<number | null>(null)
   const [editTitle, setEditTitle] = useState("")
   const [editMessage, setEditMessage] = useState("")
   const [editTargetClass, setEditTargetClass] = useState("")
-  const [editIsPinned, setEditIsPinned] = useState(false)
+  const [editType, setEditType] = useState<'general' | 'class' | 'exam' | 'event'>('general')
+  const [editTargetAudience, setEditTargetAudience] = useState<'all' | 'students' | 'parents' | 'teachers' | 'admins'>('all')
 
-  const handleSubmitAnnouncement = () => {
-    if (!announcementTitle || !announcementMessage || !targetClass) {
+  // Fetch announcements on component mount and when user changes
+  useEffect(() => {
+    if (user) {
+      fetchAnnouncements()
+    }
+  }, [user])
+
+  const fetchAnnouncements = async () => {
+    if (!user) {
+      console.log('❌ No user found, cannot fetch announcements')
+      return
+    }
+    
+    try {
+      setIsLoading(true)
+      console.log('🔄 Fetching announcements for teacher ID:', user.id)
+      
+      // Fetch announcements filtered by the current teacher
+      const response = await apiClient.getAnnouncements({ created_by: user.id })
+      console.log('🔍 API response:', response)
+      
+      if (response.success && response.data) {
+        const announcements = response.data as Announcement[]
+        console.log('📋 Fetched announcements:', announcements)
+        console.log('📊 Announcement count:', announcements.length)
+        
+        setAnnouncements(announcements)
+      } else {
+        console.error('❌ Failed to get announcements:', response.error)
+        toast({
+          title: "Error",
+          description: response.error || "Failed to fetch announcements",
+          variant: "destructive",
+        })
+      }
+    } catch (error) {
+      console.error('❌ Error fetching announcements:', error)
+      toast({
+        title: "Error",
+        description: "Failed to fetch announcements.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleSubmitAnnouncement = async () => {
+    if (!announcementTitle || !announcementMessage) {
       toast({
         title: "Missing Information",
         description: "Please fill in all required fields.",
@@ -74,55 +110,98 @@ export function PostAnnouncements() {
       return
     }
 
-    const newAnnouncement = {
-      id: `ann-${Date.now()}`,
-      title: announcementTitle,
-      message: announcementMessage,
-      classId: targetClass,
-      className: classesData.find((c) => c.id === targetClass)?.name || "All Classes",
-      date: format(new Date(), "yyyy-MM-dd"),
-      isPinned: isPinned,
+    if (!user) {
+      toast({
+        title: "Authentication Error",
+        description: "Please log in to post announcements.",
+        variant: "destructive",
+      })
+      return
     }
 
-    setAnnouncements((prev) => [newAnnouncement, ...prev])
-    toast({
-      title: "Announcement Posted",
-      description: `"${announcementTitle}" posted successfully.`,
-    })
+    try {
+      setIsLoading(true)
+      
+      const announcementData = {
+        title: announcementTitle,
+        content: announcementMessage,
+        type: announcementType,
+        target_audience: targetAudience,
+        class_id: targetClass === 'all' ? null : parseInt(targetClass)
+      }
 
-    // Reset form
-    setAnnouncementTitle("")
-    setAnnouncementMessage("")
-    setTargetClass("")
-    setIsPinned(false)
+      const response = await apiClient.createAnnouncement(announcementData)
+      
+      if (response.success && response.data) {
+        toast({
+          title: "Success",
+          description: `"${announcementTitle}" posted successfully.`,
+        })
+        
+        // Add the new announcement to the list immediately
+        const newAnnouncement = response.data as Announcement
+        setAnnouncements(prev => [newAnnouncement, ...prev])
+        
+        // Reset form
+        setAnnouncementTitle("")
+        setAnnouncementMessage("")
+        setTargetClass("")
+        setAnnouncementType('general')
+        setTargetAudience('all')
+      } else {
+        throw new Error(response.error || 'Failed to create announcement')
+      }
+    } catch (error) {
+      console.error('Error creating announcement:', error)
+      toast({
+        title: "Error",
+        description: "Failed to post announcement. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsLoading(false)
+    }
   }
 
-  const handleDeleteAnnouncement = (id: string) => {
-    setAnnouncements(announcements.filter((ann) => ann.id !== id))
-    toast({
-      title: "Announcement Deleted",
-      description: "The announcement has been removed.",
-    })
+  const handleDeleteAnnouncement = async (id: number) => {
+    try {
+      setIsLoading(true)
+      const response = await apiClient.deleteAnnouncement(id)
+      
+      if (response.success) {
+        toast({
+          title: "Success",
+          description: "The announcement has been removed.",
+        })
+        
+        // Remove the announcement from the list immediately
+        setAnnouncements(prev => prev.filter(ann => ann.id !== id))
+      } else {
+        throw new Error(response.error || 'Failed to delete announcement')
+      }
+    } catch (error) {
+      console.error('Error deleting announcement:', error)
+      toast({
+        title: "Error",
+        description: "Failed to delete announcement. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsLoading(false)
+    }
   }
 
-  const handleTogglePin = (id: string) => {
-    setAnnouncements(announcements.map((ann) => (ann.id === id ? { ...ann, isPinned: !ann.isPinned } : ann)))
-    toast({
-      title: "Announcement Pinned",
-      description: "The announcement pin status has been updated.",
-    })
-  }
-
-  const handleEditAnnouncement = (announcement: any) => {
+  const handleEditAnnouncement = (announcement: Announcement) => {
     setEditingId(announcement.id)
     setEditTitle(announcement.title)
-    setEditMessage(announcement.message)
-    setEditTargetClass(announcement.classId)
-    setEditIsPinned(announcement.isPinned)
+    setEditMessage(announcement.content)
+    setEditTargetClass(announcement.class_id?.toString() || 'all')
+    setEditType(announcement.type)
+    setEditTargetAudience(announcement.target_audience)
   }
 
-  const handleSaveEdit = () => {
-    if (!editTitle || !editMessage || !editTargetClass) {
+  const handleSaveEdit = async () => {
+    if (!editTitle || !editMessage || !editingId) {
       toast({
         title: "Missing Information",
         description: "Please fill in all required fields.",
@@ -131,30 +210,51 @@ export function PostAnnouncements() {
       return
     }
 
-    setAnnouncements(announcements.map((ann) => 
-      ann.id === editingId 
-        ? {
-            ...ann,
-            title: editTitle,
-            message: editMessage,
-            classId: editTargetClass,
-            className: classesData.find((c) => c.id === editTargetClass)?.name || "All Classes",
-            isPinned: editIsPinned,
-          }
-        : ann
-    ))
+    try {
+      setIsLoading(true)
+      
+      const updateData = {
+        title: editTitle,
+        content: editMessage,
+        type: editType,
+        target_audience: editTargetAudience,
+        class_id: editTargetClass === 'all' ? null : parseInt(editTargetClass)
+      }
 
-    toast({
-      title: "Announcement Updated",
-      description: `"${editTitle}" has been updated successfully.`,
-    })
+      const response = await apiClient.updateAnnouncement(editingId, updateData)
+      
+      if (response.success && response.data) {
+        toast({
+          title: "Success",
+          description: `"${editTitle}" has been updated successfully.`,
+        })
 
-    // Reset edit state
-    setEditingId(null)
-    setEditTitle("")
-    setEditMessage("")
-    setEditTargetClass("")
-    setEditIsPinned(false)
+        // Update the announcement in the list immediately
+        const updatedAnnouncement = response.data as Announcement
+        setAnnouncements(prev => prev.map(ann => 
+          ann.id === editingId ? updatedAnnouncement : ann
+        ))
+
+        // Reset edit state
+        setEditingId(null)
+        setEditTitle("")
+        setEditMessage("")
+        setEditTargetClass("")
+        setEditType('general')
+        setEditTargetAudience('all')
+      } else {
+        throw new Error(response.error || 'Failed to update announcement')
+      }
+    } catch (error) {
+      console.error('Error updating announcement:', error)
+      toast({
+        title: "Error",
+        description: "Failed to update announcement. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const handleCancelEdit = () => {
@@ -162,8 +262,11 @@ export function PostAnnouncements() {
     setEditTitle("")
     setEditMessage("")
     setEditTargetClass("")
-    setEditIsPinned(false)
+    setEditType('general')
+    setEditTargetAudience('all')
   }
+
+
 
   return (
     <div className="w-full min-w-full max-w-none space-y-6">
@@ -176,6 +279,8 @@ export function PostAnnouncements() {
           <p className="text-muted-foreground">Notify students about exams, changes, or school events</p>
         </div>
       </div>
+
+      
 
       <Card>
         <CardHeader>
@@ -221,38 +326,80 @@ export function PostAnnouncements() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-end pb-2">
-              <Checkbox
-                id="isPinned"
-                checked={isPinned}
-                onCheckedChange={(checked) => setIsPinned(checked as boolean)}
-              />
-              <Label
-                htmlFor="isPinned"
-                className="ml-2 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-              >
-                Pin to Dashboard
-              </Label>
+            <div className="space-y-2">
+              <Label htmlFor="announcementType">Type</Label>
+              <Select value={announcementType} onValueChange={(value: any) => setAnnouncementType(value)}>
+                <SelectTrigger id="announcementType">
+                  <SelectValue placeholder="Select type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="general">General</SelectItem>
+                  <SelectItem value="class">Class</SelectItem>
+                  <SelectItem value="exam">Exam</SelectItem>
+                  <SelectItem value="event">Event</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
+          
+          <div className="space-y-2">
+            <Label htmlFor="targetAudience">Target Audience</Label>
+            <Select value={targetAudience} onValueChange={(value: any) => setTargetAudience(value)}>
+              <SelectTrigger id="targetAudience">
+                <SelectValue placeholder="Select audience" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="students">Students</SelectItem>
+                <SelectItem value="parents">Parents</SelectItem>
+                <SelectItem value="teachers">Teachers</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-          <Button onClick={handleSubmitAnnouncement} className="w-full md:w-auto">
+          <Button 
+            onClick={handleSubmitAnnouncement} 
+            className="w-full md:w-auto"
+            disabled={isLoading}
+          >
             <Plus className="h-4 w-4 mr-2" />
-            Post Announcement
+            {isLoading ? "Posting..." : "Post Announcement"}
           </Button>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Past Announcements</CardTitle>
-          <CardDescription>Review your previously posted announcements.</CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Past Announcements</CardTitle>
+              <CardDescription>Review your previously posted announcements.</CardDescription>
+            </div>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={fetchAnnouncements}
+              disabled={isLoading}
+            >
+              <Megaphone className="h-4 w-4 mr-2" />
+              Refresh
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {announcements.length > 0 ? (
+          {isLoading ? (
+            <div className="text-center py-8 text-muted-foreground">Loading announcements...</div>
+          ) : announcements.length > 0 ? (
             announcements.map((ann) => (
               <div key={ann.id} className="border rounded-lg p-4 space-y-2 relative">
-                {ann.isPinned && <Pin className="absolute top-3 right-3 h-5 w-5 text-primary" />}
+                <div className="absolute top-3 right-3 flex gap-2">
+                  <span className="px-2 py-1 text-xs bg-primary text-primary-foreground rounded">
+                    {ann.type}
+                  </span>
+                  <span className="px-2 py-1 text-xs bg-secondary text-secondary-foreground rounded">
+                    {ann.target_audience}
+                  </span>
+                </div>
                 
                 {editingId === ann.id ? (
                   // Edit Mode
@@ -293,27 +440,43 @@ export function PostAnnouncements() {
                           </SelectContent>
                         </Select>
                       </div>
-                      <div className="flex items-end pb-2">
-                        <Checkbox
-                          id="editIsPinned"
-                          checked={editIsPinned}
-                          onCheckedChange={(checked) => setEditIsPinned(checked as boolean)}
-                        />
-                        <Label
-                          htmlFor="editIsPinned"
-                          className="ml-2 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                        >
-                          Pin to Dashboard
-                        </Label>
+                      <div className="space-y-2">
+                        <Label htmlFor="editType">Type</Label>
+                        <Select value={editType} onValueChange={(value: any) => setEditType(value)}>
+                          <SelectTrigger id="editType">
+                            <SelectValue placeholder="Select type" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="general">General</SelectItem>
+                            <SelectItem value="class">Class</SelectItem>
+                            <SelectItem value="exam">Exam</SelectItem>
+                            <SelectItem value="event">Event</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
                     
+                    <div className="space-y-2">
+                                              <Label htmlFor="editTargetAudience">Target Audience</Label>
+                        <Select value={editTargetAudience} onValueChange={(value: any) => setEditTargetAudience(value)}>
+                          <SelectTrigger id="editTargetAudience">
+                            <SelectValue placeholder="Select audience" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All</SelectItem>
+                            <SelectItem value="students">Students</SelectItem>
+                            <SelectItem value="parents">Parents</SelectItem>
+                            <SelectItem value="teachers">Teachers</SelectItem>
+                          </SelectContent>
+                        </Select>
+                    </div>
+                    
                     <div className="flex gap-2">
-                      <Button onClick={handleSaveEdit} size="sm">
+                      <Button onClick={handleSaveEdit} size="sm" disabled={isLoading}>
                         <Save className="h-4 w-4 mr-2" />
-                        Save Changes
+                        {isLoading ? "Saving..." : "Save Changes"}
                       </Button>
-                      <Button variant="outline" onClick={handleCancelEdit} size="sm">
+                      <Button variant="outline" onClick={handleCancelEdit} size="sm" disabled={isLoading}>
                         <X className="h-4 w-4 mr-2" />
                         Cancel
                       </Button>
@@ -324,18 +487,15 @@ export function PostAnnouncements() {
                   <>
                     <h3 className="font-semibold text-lg">{ann.title}</h3>
                     <p className="text-sm text-muted-foreground">
-                      For: {ann.className} • Posted: {format(new Date(ann.date), "PPP")}
+                      For: {ann.class_name || 'All Classes'} • Posted: {format(new Date(ann.created_at), "PPP")}
                     </p>
-                    <p className="text-base">{ann.message}</p>
+                    <p className="text-base">{ann.content}</p>
                     <div className="flex gap-2 mt-3">
-                      <Button variant="outline" size="sm" onClick={() => handleTogglePin(ann.id)}>
-                        {ann.isPinned ? "Unpin" : "Pin"}
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={() => handleEditAnnouncement(ann)}>
+                      <Button variant="outline" size="sm" onClick={() => handleEditAnnouncement(ann)} disabled={isLoading}>
                         <Edit className="h-4 w-4 mr-2" />
                         Edit
                       </Button>
-                      <Button variant="destructive" size="sm" onClick={() => handleDeleteAnnouncement(ann.id)}>
+                      <Button variant="destructive" size="sm" onClick={() => handleDeleteAnnouncement(ann.id)} disabled={isLoading}>
                         <Trash2 className="h-4 w-4 mr-2" />
                         Delete
                       </Button>
@@ -345,7 +505,11 @@ export function PostAnnouncements() {
               </div>
             ))
           ) : (
-            <div className="text-center py-8 text-muted-foreground">No announcements posted yet.</div>
+            <div className="text-center py-8 text-muted-foreground">
+              <Megaphone className="h-12 w-12 mx-auto mb-4 text-muted-foreground/50" />
+              <p className="text-lg font-medium">No announcements yet</p>
+              <p className="text-sm">Create your first announcement to get started!</p>
+            </div>
           )}
         </CardContent>
       </Card>

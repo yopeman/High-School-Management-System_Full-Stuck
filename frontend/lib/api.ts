@@ -662,10 +662,18 @@ class ApiClient {
   // Announcements
   async getAnnouncements(params?: any) {
     try {
-      const response = await this.request('/announcements', params ? { 
-        method: 'GET',
-        body: JSON.stringify(params)
-      } : { method: 'GET' })
+      let url = '/announcements'
+      if (params) {
+        const queryParams = new URLSearchParams()
+        Object.entries(params).forEach(([key, value]) => {
+          if (value !== undefined && value !== null) {
+            queryParams.append(key, value.toString())
+          }
+        })
+        url += `?${queryParams.toString()}`
+      }
+      
+      const response = await this.request(url, { method: 'GET' })
       return response
     } catch (error) {
       console.error('Error fetching announcements:', error)
@@ -679,7 +687,7 @@ class ApiClient {
         method: 'POST',
         body: JSON.stringify(data),
       })
-      return response.data
+      return response
     } catch (error) {
       console.error('Error creating announcement:', error)
       throw error
@@ -692,7 +700,7 @@ class ApiClient {
         method: 'PUT',
         body: JSON.stringify(data),
       })
-      return response.data
+      return response
     } catch (error) {
       console.error('Error updating announcement:', error)
       throw error
@@ -704,7 +712,7 @@ class ApiClient {
       const response = await this.request(`/announcements/${id}`, {
         method: 'DELETE',
       })
-      return response.data
+      return response
     } catch (error) {
       console.error('Error deleting announcement:', error)
       throw error
