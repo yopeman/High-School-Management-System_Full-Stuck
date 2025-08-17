@@ -30,6 +30,7 @@ const academicRoutes = require('./routes/academic');
 const feeRoutes = require('./routes/fees');
 const eventRoutes = require('./routes/events');
 const holidayRoutes = require('./routes/holidays');
+const profileRoutes = require('./routes/profile');
 
 // Import middleware
 const { errorHandler } = require('./middleware/errorHandler');
@@ -39,7 +40,18 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Middleware
-app.use(helmet()); // Security headers
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      imgSrc: ["'self'", "data:", "blob:"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      upgradeInsecureRequests: []
+    }
+  }
+})); // Security headers with image support
 app.use(morgan('combined')); // Logging
 
 // CORS with flexible dev origins
@@ -66,8 +78,42 @@ app.options(/.*/, cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Static files
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Custom endpoint to serve profile images (replacing problematic static middleware)
+app.get('/uploads/profiles/:filename', (req, res) => {
+  const fs = require('fs');
+  const path = require('path');
+  const filename = req.params.filename;
+  const filePath = path.join(__dirname, 'uploads', 'profiles', filename);
+  
+  try {
+    if (fs.existsSync(filePath)) {
+      const stats = fs.statSync(filePath);
+      console.log(`🖼️ Serving profile image: ${filename}, size: ${stats.size} bytes`);
+      
+      // Set proper content type
+      if (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) {
+        res.setHeader('Content-Type', 'image/jpeg');
+      } else if (filename.endsWith('.png')) {
+        res.setHeader('Content-Type', 'image/png');
+      } else if (filename.endsWith('.gif')) {
+        res.setHeader('Content-Type', 'image/gif');
+      }
+      
+      // Set cache headers
+      res.setHeader('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
+      res.setHeader('Content-Length', stats.size);
+      
+      // Read and send the file directly
+      const fileBuffer = fs.readFileSync(filePath);
+      res.send(fileBuffer);
+    } else {
+      res.status(404).json({ error: 'Profile image not found' });
+    }
+  } catch (error) {
+    console.error('❌ Error serving profile image:', error);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
 
 // Swagger configuration
 const swaggerOptions = {
@@ -121,6 +167,73 @@ app.get('/health', (req, res) => {
   });
 });
 
+// Debug endpoint to test static file serving
+app.get('/debug/uploads', (req, res) => {
+  const fs = require('fs');
+  const path = require('path');
+  const uploadsDir = path.join(__dirname, 'uploads');
+  const profilesDir = path.join(uploadsDir, 'profiles');
+  
+  try {
+    const files = fs.readdirSync(profilesDir);
+    const fileInfo = files.map(file => {
+      const filePath = path.join(profilesDir, file);
+      const stats = fs.statSync(filePath);
+      return {
+        name: file,
+        size: stats.size,
+        path: `/uploads/profiles/${file}`,
+        fullPath: filePath
+      };
+    });
+    
+    res.json({
+      success: true,
+      uploadsDir,
+      profilesDir,
+      files: fileInfo
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Test endpoint to serve a specific image file
+app.get('/test-image/:filename', (req, res) => {
+  const fs = require('fs');
+  const path = require('path');
+  const filename = req.params.filename;
+  const filePath = path.join(__dirname, 'uploads', 'profiles', filename);
+  
+  try {
+    if (fs.existsSync(filePath)) {
+      const stats = fs.statSync(filePath);
+      console.log(`📸 Serving test image: ${filename}, size: ${stats.size} bytes`);
+      
+      // Set proper content type
+      if (filename.endsWith('.jpg') || filename.endsWith('.jpeg')) {
+        res.setHeader('Content-Type', 'image/jpeg');
+      } else if (filename.endsWith('.png')) {
+        res.setHeader('Content-Type', 'image/png');
+      } else if (filename.endsWith('.gif')) {
+        res.setHeader('Content-Type', 'image/gif');
+      }
+      
+      // Read and send the file directly
+      const fileBuffer = fs.readFileSync(filePath);
+      res.setHeader('Content-Length', fileBuffer.length);
+      res.send(fileBuffer);
+    } else {
+      res.status(404).json({ error: 'File not found' });
+    }
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -141,6 +254,7 @@ app.use('/api/academic', academicRoutes);
 app.use('/api/fees', feeRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/holidays', holidayRoutes);
+app.use('/api/profile', profileRoutes);
 
 // Error handling middleware
 app.use(notFound);

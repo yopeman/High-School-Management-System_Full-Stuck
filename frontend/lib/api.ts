@@ -1319,6 +1319,65 @@ class ApiClient {
       body: JSON.stringify(paymentData),
     });
   }
+
+  // Teacher profile endpoints
+  async getTeacherProfile(): Promise<ApiResponse<{
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    profile_image?: string;
+    phone?: string;
+    address?: string;
+    created_at: string;
+    updated_at: string;
+    employee_id: string;
+    subject?: string;
+    qualification?: string;
+    experience_years?: number;
+  }>> {
+    return this.request('/teachers/profile');
+  }
+
+  async updateTeacherProfile(profileData: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    address?: string;
+    subject?: string;
+    qualification?: string;
+    experience_years?: number;
+  }): Promise<ApiResponse<{
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    profile_image?: string;
+    phone?: string;
+    address?: string;
+    created_at: string;
+    updated_at: string;
+    employee_id: string;
+    subject?: string;
+    qualification?: string;
+    experience_years?: number;
+  }>> {
+    return this.request('/teachers/profile', {
+      method: 'PUT',
+      body: JSON.stringify(profileData),
+    });
+  }
+
+  // Change password
+  async changePassword(passwordData: {
+    current_password: string;
+    new_password: string;
+  }): Promise<ApiResponse<{ message: string }>> {
+    return this.request('/auth/change-password', {
+      method: 'PUT',
+      body: JSON.stringify(passwordData),
+    });
+  }
 }
 
 // Create and export the API client instance

@@ -180,6 +180,284 @@ router.get('/', protect, authorize('admin'), async (req, res) => {
  *       500:
  *         description: Internal server error
  */
+// @desc    Get teacher profile
+// @route   GET /api/teachers/profile
+// @access  Private (Teacher)
+router.get('/profile', protect, async (req, res) => {
+  try {
+    console.log('👨‍🏫 Teacher profile request received');
+    console.log('👨‍🏫 Request headers:', req.headers);
+    console.log('👨‍🏫 Request user:', req.user);
+    
+    // Ensure user is a teacher
+    if (req.user.role !== 'teacher') {
+      console.log('❌ Access denied: User role is', req.user.role);
+      return res.status(403).json({
+        success: false,
+        error: 'Access denied. Only teachers can access this endpoint.'
+      });
+    }
+
+    const userId = req.user.id;
+    console.log('👨‍🏫 Getting teacher profile for user ID:', userId);
+
+    // First check if user exists in users table
+    const [userResults] = await pool.execute(`
+      SELECT 
+        id,
+        name,
+        email,
+        role,
+        profile_image,
+        phone,
+        address,
+        created_at,
+        updated_at
+      FROM users 
+      WHERE id = ?
+    `, [userId]);
+
+    if (userResults.length === 0) {
+      console.log('❌ User not found for ID:', userId);
+      return res.status(404).json({
+        success: false,
+        error: 'User not found'
+      });
+    }
+
+    const userData = userResults[0];
+    console.log('👨‍🏫 User data found:', userData);
+
+    // Check if teacher record exists
+    const [teacherResults] = await pool.execute(`
+      SELECT 
+        employee_id,
+        subject,
+        qualification,
+        experience_years
+      FROM teachers 
+      WHERE user_id = ?
+    `, [userId]);
+
+    let teacherData = null;
+    if (teacherResults.length > 0) {
+      teacherData = teacherResults[0];
+      console.log('👨‍🏫 Teacher data found:', teacherData);
+    } else {
+      console.log('👨‍🏫 No teacher record found, creating default one...');
+      
+      // Create a default teacher record if none exists
+      const defaultEmployeeId = `EMP${userId.toString().padStart(3, '0')}`;
+      await pool.execute(`
+        INSERT INTO teachers (user_id, employee_id, subject, qualification, experience_years)
+        VALUES (?, ?, ?, ?, ?)
+      `, [userId, defaultEmployeeId, 'Not specified', 'Not specified', 0]);
+      
+      teacherData = {
+        employee_id: defaultEmployeeId,
+        subject: 'Not specified',
+        qualification: 'Not specified',
+        experience_years: 0
+      };
+      console.log('👨‍🏫 Default teacher record created:', teacherData);
+    }
+
+    // Combine user and teacher data
+    const teacherProfile = {
+      ...userData,
+      ...teacherData
+    };
+    
+    console.log('👨‍🏫 Combined teacher profile data:', teacherProfile);
+
+    res.json({
+      success: true,
+      data: teacherProfile
+    });
+  } catch (error) {
+    console.error('❌ Get teacher profile error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Server error'
+    });
+  }
+});
+
+// @desc    Update teacher profile
+// @route   PUT /api/teachers/profile
+// @access  Private (Teacher)
+router.put('/profile', protect, [
+  body('name').optional().isLength({ min: 2 }).withMessage('Name must be at least 2 characters long'),
+  body('email').optional().isEmail().withMessage('Please provide a valid email address'),
+  body('phone').optional().isLength({ min: 10 }).withMessage('Phone number must be at least 10 characters long'),
+  body('address').optional().isLength({ min: 5 }).withMessage('Address must be at least 5 characters long'),
+  body('subject').optional().isLength({ min: 2 }).withMessage('Subject must be at least 2 characters long'),
+  body('qualification').optional().isLength({ min: 2 }).withMessage('Qualification must be at least 2 characters long'),
+  body('experience_years').optional().isInt({ min: 0 }).withMessage('Experience years must be a positive number')
+], async (req, res) => {
+  try {
+    // Ensure user is a teacher
+    if (req.user.role !== 'teacher') {
+      return res.status(403).json({
+        success: false,
+        error: 'Access denied. Only teachers can access this endpoint.'
+      });
+    }
+
+    console.log('📝 Teacher profile update request received');
+    console.log('📝 Request body:', req.body);
+    
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({
+        success: false,
+        error: 'Validation failed',
+        errors: errors.array()
+      });
+    }
+
+    const { 
+      name, 
+      email, 
+      phone, 
+      address, 
+      subject, 
+      qualification, 
+      experience_years 
+    } = req.body;
+    
+    const userId = req.user.id;
+    console.log('📝 Processing update for teacher ID:', userId);
+
+    // Check if email is already taken by another user
+    if (email) {
+      const [existingUsers] = await pool.execute(
+        'SELECT id FROM users WHERE email = ? AND id != ?',
+        [email, userId]
+      );
+      
+      if (existingUsers.length > 0) {
+        return res.status(500).json({
+          success: false,
+          error: 'Email is already taken by another user'
+        });
+      }
+    }
+
+    // Start a transaction
+    const connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    try {
+      // Update users table
+      const userUpdateFields = [];
+      const userUpdateValues = [];
+      
+      if (name !== undefined) {
+        userUpdateFields.push('name = ?');
+        userUpdateValues.push(name);
+      }
+      if (email !== undefined) {
+        userUpdateFields.push('email = ?');
+        userUpdateValues.push(email);
+      }
+      if (phone !== undefined) {
+        userUpdateFields.push('phone = ?');
+        userUpdateValues.push(phone);
+      }
+      if (address !== undefined) {
+        userUpdateFields.push('address = ?');
+        userUpdateValues.push(address);
+      }
+
+      if (userUpdateFields.length > 0) {
+        const userUpdateQuery = `UPDATE users SET ${userUpdateFields.join(', ')}, updated_at = NOW() WHERE id = ?`;
+        userUpdateValues.push(userId);
+        await connection.execute(userUpdateQuery, userUpdateValues);
+        console.log('✅ Users table updated');
+      }
+
+      // Update or create teachers table
+      const [existingTeacher] = await connection.execute(
+        'SELECT id FROM teachers WHERE user_id = ?',
+        [userId]
+      );
+
+      if (existingTeacher.length > 0) {
+        // Update existing teacher record
+        const teacherUpdateFields = [];
+        const teacherUpdateValues = [];
+        
+        if (subject !== undefined) {
+          teacherUpdateFields.push('subject = ?');
+          teacherUpdateValues.push(subject);
+        }
+        if (qualification !== undefined) {
+          teacherUpdateFields.push('qualification = ?');
+          teacherUpdateValues.push(qualification);
+        }
+        if (experience_years !== undefined) {
+          teacherUpdateFields.push('experience_years = ?');
+          teacherUpdateValues.push(experience_years);
+        }
+
+        if (teacherUpdateFields.length > 0) {
+          const teacherUpdateQuery = `UPDATE teachers SET ${teacherUpdateFields.join(', ')} WHERE user_id = ?`;
+          teacherUpdateValues.push(userId);
+          await connection.execute(teacherUpdateQuery, teacherUpdateValues);
+          console.log('✅ Teachers table updated');
+        }
+      } else {
+        // Create new teacher record
+        const defaultEmployeeId = `EMP${userId.toString().padStart(3, '0')}`;
+        await connection.execute(`
+          INSERT INTO teachers (user_id, employee_id, subject, qualification, experience_years)
+          VALUES (?, ?, ?, ?, ?)
+        `, [userId, defaultEmployeeId, subject || 'Not specified', qualification || 'Not specified', experience_years || 0]);
+        console.log('✅ New teacher record created');
+      }
+
+      await connection.commit();
+      console.log('✅ Transaction committed successfully');
+
+      // Fetch updated profile
+      const [updatedUser] = await connection.execute(
+        'SELECT id, name, email, role, profile_image, phone, address, created_at, updated_at FROM users WHERE id = ?',
+        [userId]
+      );
+
+      const [updatedTeacher] = await connection.execute(
+        'SELECT employee_id, subject, qualification, experience_years FROM teachers WHERE user_id = ?',
+        [userId]
+      );
+
+      const updatedProfile = {
+        ...updatedUser[0],
+        ...updatedTeacher[0]
+      };
+
+      res.json({
+        success: true,
+        data: updatedProfile,
+        message: 'Profile updated successfully'
+      });
+
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+
+  } catch (error) {
+    console.error('❌ Update teacher profile error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Server error'
+    });
+  }
+});
+
 // @desc    Get single teacher
 // @route   GET /api/teachers/:id
 // @access  Private
@@ -201,7 +479,7 @@ router.get('/:id', protect, async (req, res) => {
         });
       }
     } else if (req.user.role !== 'admin') {
-      return res.status(403).json({
+      return res.status(500).json({
         success: false,
         error: 'Not authorized to access teacher data'
       });
