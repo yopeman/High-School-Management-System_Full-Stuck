@@ -297,7 +297,7 @@ export default function LandingPage() {
               <article className="bg-white dark:bg-gray-800 rounded-xl shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden group">
                 <div className="relative">
                   <Image 
-                    src="https://images.pexels.com/photos/2280547/pexels-photo-2280547.jpeg?auto=compress&cs=tinysrgb&w=800"
+                    src="https://images.pexels.com/photos/4145236/pexels-photo-4145236.jpeg?auto=compress&cs=tinysrgb&w=800"
                     alt="Science Fair Winners"
                     width={400}
                     height={200}
@@ -332,7 +332,7 @@ export default function LandingPage() {
               <article className="bg-white dark:bg-gray-800 rounded-xl shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden group">
                 <div className="relative">
                   <Image 
-                    src="https://images.pexels.com/photos/267885/pexels-photo-267885.jpeg?auto=compress&cs=tinysrgb&w=800"
+                    src="https://images.pexels.com/photos/4145192/pexels-photo-4145192.jpeg?auto=compress&cs=tinysrgb&w=800"
                     alt="Study Tips"
                     width={400}
                     height={200}
@@ -367,7 +367,7 @@ export default function LandingPage() {
               <article className="bg-white dark:bg-gray-800 rounded-xl shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden group">
                 <div className="relative">
                   <Image 
-                    src="https://images.pexels.com/photos/4144101/pexels-photo-4144101.jpeg?auto=compress&cs=tinysrgb&w=800"
+                    src="https://images.pexels.com/photos/4145193/pexels-photo-4145193.jpeg?auto=compress&cs=tinysrgb&w=800"
                     alt="Digital Classrooms"
                     width={400}
                     height={200}

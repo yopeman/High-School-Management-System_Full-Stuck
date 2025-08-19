@@ -48,7 +48,7 @@ export default function BlogPage() {
       date: "January 8, 2025",
       readTime: "7 min read",
       category: "Guidance",
-      image: "https://images.unsplash.com/photo-1523050854058-8df90110c9a1?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1000&q=80",
+  image: "https://images.pexels.com/photos/5212700/pexels-photo-5212700.jpeg?auto=compress&cs=tinysrgb&w=1000",
     },
     {
       title: "The Importance of Extracurricular Activities",
