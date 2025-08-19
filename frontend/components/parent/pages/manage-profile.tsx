@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef } from "react"
+import { useState, useRef, useEffect } from "react"
 import { 
   User, 
   Mail, 
@@ -16,7 +16,8 @@ import {
   Bell,
   Globe,
   Languages,
-  Palette
+  Palette,
+  Loader2
 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -28,6 +29,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
+import { useAuth } from "@/hooks/useAuth"
+import { apiClient } from "@/lib/api"
+import { toast } from "@/hooks/use-toast"
 
 interface ManageProfileProps {
   selectedStudent: {
@@ -39,16 +43,18 @@ interface ManageProfileProps {
   }
   profilePicture?: string
   onProfilePictureChange?: (picture: string) => void
+  onProfileUpdate?: () => void
 }
 
-const parentProfileData = {
+// Default profile structure
+const defaultProfileData = {
   personalInfo: {
-    firstName: "Sarah",
-    lastName: "Johnson",
-    email: "sarah.johnson@email.com",
-    phone: "+1 (555) 123-4567",
-    address: "123 Main Street, Anytown, ST 12345",
-    emergencyContact: "+1 (555) 987-6543",
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    address: "",
+    emergencyContact: "",
     relationship: "Mother",
     profilePicture: "/placeholder-user.jpg"
   },
@@ -66,38 +72,127 @@ const parentProfileData = {
   },
   security: {
     twoFactorEnabled: false,
-    lastPasswordChange: "2024-01-15",
-    loginHistory: [
-      { date: "2024-01-28", time: "10:30 AM", device: "Chrome on Windows", location: "New York, NY" },
-      { date: "2024-01-27", time: "09:15 AM", device: "Safari on iPhone", location: "New York, NY" },
-      { date: "2024-01-26", time: "08:45 AM", device: "Chrome on Windows", location: "New York, NY" }
-    ]
+    lastPasswordChange: "",
+    loginHistory: []
   }
 }
 
-export function ManageProfile({ selectedStudent, profilePicture, onProfilePictureChange }: ManageProfileProps) {
+export function ManageProfile({ selectedStudent, profilePicture, onProfilePictureChange, onProfileUpdate }: ManageProfileProps) {
+  const { user, token } = useAuth()
   const [isEditing, setIsEditing] = useState(false)
-  const [profile, setProfile] = useState({
-    ...parentProfileData,
-    personalInfo: {
-      ...parentProfileData.personalInfo,
-      profilePicture: profilePicture || parentProfileData.personalInfo.profilePicture
-    }
-  })
+  const [isLoading, setIsLoading] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [profile, setProfile] = useState(defaultProfileData)
   const [showPassword, setShowPassword] = useState(false)
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
+  const [uploadingImage, setUploadingImage] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const handleSave = () => {
-    setIsEditing(false)
-    // Here you would typically save to backend
-    console.log("Profile saved:", profile)
+  // Load profile data from backend
+  const loadProfileData = async () => {
+    if (!user || !token) return
+    
+    setIsLoading(true)
+    try {
+      apiClient.setToken(token)
+      const response = await apiClient.getProfile()
+      
+      if (response.success && response.data) {
+        const userData = response.data
+        
+        // Parse name into first and last name
+        const nameParts = userData.name ? userData.name.split(' ') : ['', '']
+        const firstName = nameParts[0] || ''
+        const lastName = nameParts.slice(1).join(' ') || ''
+        
+        setProfile(prev => ({
+          ...prev,
+          personalInfo: {
+            ...prev.personalInfo,
+            firstName,
+            lastName,
+            email: userData.email || '',
+            phone: userData.phone || '',
+            address: userData.address || '',
+            emergencyContact: '', // This would need a separate field in the database
+            relationship: 'Mother', // This would need a separate field in the database
+            profilePicture: userData.profile_image || '/placeholder-user.jpg'
+          }
+        }))
+        
+        // Update profile picture if available
+        if (userData.profile_image && onProfilePictureChange) {
+          const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace('/api', '')
+          const imageUrl = userData.profile_image.startsWith('http') 
+            ? userData.profile_image 
+            : `${baseUrl}${userData.profile_image}`
+          onProfilePictureChange(imageUrl)
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load profile:', error)
+      toast({
+        title: "Error",
+        description: "Failed to load profile data",
+        variant: "destructive"
+      })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  // Save profile changes to backend
+  const handleSave = async () => {
+    if (!user || !token) return
+    
+    setIsSaving(true)
+    try {
+      apiClient.setToken(token)
+      
+      // Prepare data for backend
+      const profileData = {
+        name: `${profile.personalInfo.firstName} ${profile.personalInfo.lastName}`.trim(),
+        email: profile.personalInfo.email,
+        phone: profile.personalInfo.phone,
+        address: profile.personalInfo.address
+      }
+      
+      const response = await apiClient.updateProfile(profileData)
+      
+      if (response.success) {
+        toast({
+          title: "Success",
+          description: "Profile updated successfully",
+        })
+        setIsEditing(false)
+        
+        // Reload profile data to ensure consistency
+        await loadProfileData()
+        
+        // Notify parent dashboard to refresh profile data
+        onProfileUpdate?.()
+      } else {
+        throw new Error(response.error || 'Failed to update profile')
+      }
+    } catch (error) {
+      console.error('Failed to save profile:', error)
+      toast({
+        title: "Error",
+        description: "Failed to save profile changes",
+        variant: "destructive"
+      })
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const handleCancel = () => {
-    setProfile(parentProfileData)
+    // Reload original data from backend
+    loadProfileData()
     setIsEditing(false)
+    setNewPassword("")
+    setConfirmPassword("")
   }
 
   const updateProfile = (section: string, field: string, value: any) => {
@@ -123,18 +218,55 @@ export function ManageProfile({ selectedStudent, profilePicture, onProfilePictur
     }))
   }
 
-  const handleProfilePictureChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProfilePictureChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
-    if (file) {
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        const result = e.target?.result as string
-        updateProfile("personalInfo", "profilePicture", result)
-        onProfilePictureChange?.(result)
+    if (!file || !user || !token) return
+    
+    setUploadingImage(true)
+    try {
+      apiClient.setToken(token)
+      const response = await apiClient.uploadProfileAvatar(file)
+      
+      if (response.success && response.data) {
+        // Update profile picture in state
+        const imageUrl = response.data.profile_image || response.data.profileImage
+        if (imageUrl) {
+          // Construct full URL
+          const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace('/api', '')
+          const fullImageUrl = imageUrl.startsWith('http') 
+            ? imageUrl 
+            : `${baseUrl}${imageUrl}`
+          
+          updateProfile("personalInfo", "profilePicture", fullImageUrl)
+          onProfilePictureChange?.(fullImageUrl)
+          
+          toast({
+            title: "Success",
+            description: "Profile picture updated successfully",
+          })
+          
+          // Notify parent dashboard to refresh profile data
+          onProfileUpdate?.()
+        }
+      } else {
+        throw new Error(response.error || 'Failed to upload image')
       }
-      reader.readAsDataURL(file)
+    } catch (error) {
+      console.error('Failed to upload profile picture:', error)
+      toast({
+        title: "Error",
+        description: "Failed to upload profile picture",
+        variant: "destructive"
+      })
+    } finally {
+      setUploadingImage(false)
     }
   }
+
+  // Load profile data when component mounts
+  useEffect(() => {
+    loadProfileData()
+  }, [user, token])
 
   const triggerFileInput = () => {
     fileInputRef.current?.click()
@@ -151,9 +283,13 @@ export function ManageProfile({ selectedStudent, profilePicture, onProfilePictur
                 <Button variant="outline" onClick={handleCancel}>
                   Cancel
                 </Button>
-                <Button onClick={handleSave}>
-                  <Save className="h-4 w-4 mr-2" />
-                  Save Changes
+                <Button onClick={handleSave} disabled={isSaving}>
+                  {isSaving ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
+                  {isSaving ? "Saving..." : "Save Changes"}
                 </Button>
               </>
             ) : (
@@ -180,156 +316,205 @@ export function ManageProfile({ selectedStudent, profilePicture, onProfilePictur
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex flex-col items-center space-y-4">
-                <div className="relative">
-                  <Avatar className="h-24 w-24">
-                    <AvatarImage src={profile.personalInfo.profilePicture} />
-                    <AvatarFallback>
-                      {profile.personalInfo.firstName[0]}{profile.personalInfo.lastName[0]}
-                    </AvatarFallback>
-                  </Avatar>
-                  {isEditing && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full p-0"
-                      onClick={triggerFileInput}
-                    >
-                      <Camera className="h-4 w-4" />
-                    </Button>
-                  )}
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleProfilePictureChange}
-                    className="hidden"
-                  />
+              {isLoading ? (
+                <div className="flex flex-col items-center space-y-4">
+                  <div className="h-24 w-24 rounded-full bg-muted animate-pulse" />
+                  <div className="space-y-2 text-center">
+                    <div className="h-6 w-32 bg-muted animate-pulse rounded" />
+                    <div className="h-4 w-24 bg-muted animate-pulse rounded" />
+                  </div>
                 </div>
-                <div className="text-center">
-                  <h3 className="text-lg font-semibold">
-                    {profile.personalInfo.firstName} {profile.personalInfo.lastName}
-                  </h3>
-                  <p className="text-sm text-muted-foreground">{profile.personalInfo.relationship}</p>
-                  <Badge variant="secondary" className="mt-2">
-                    Parent Account
-                  </Badge>
+              ) : (
+                <div className="flex flex-col items-center space-y-4">
+                  <div className="relative">
+                    <Avatar className="h-24 w-24">
+                      <AvatarImage src={profile.personalInfo.profilePicture} />
+                      <AvatarFallback>
+                        {profile.personalInfo.firstName[0] || 'P'}{profile.personalInfo.lastName[0] || 'A'}
+                      </AvatarFallback>
+                    </Avatar>
+                    {isEditing && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full p-0"
+                        onClick={triggerFileInput}
+                        disabled={uploadingImage}
+                      >
+                        {uploadingImage ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Camera className="h-4 w-4" />
+                        )}
+                      </Button>
+                    )}
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleProfilePictureChange}
+                      className="hidden"
+                    />
+                  </div>
+                  <div className="text-center">
+                    <h3 className="text-lg font-semibold">
+                      {profile.personalInfo.firstName && profile.personalInfo.lastName 
+                        ? `${profile.personalInfo.firstName} ${profile.personalInfo.lastName}`
+                        : 'Loading...'
+                      }
+                    </h3>
+                    <p className="text-sm text-muted-foreground">{profile.personalInfo.relationship}</p>
+                    <Badge variant="secondary" className="mt-2">
+                      Parent Account
+                    </Badge>
+                  </div>
                 </div>
-              </div>
+              )}
               
               <Separator />
               
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-sm">
-                  <Mail className="h-4 w-4 text-muted-foreground" />
-                  <span>{profile.personalInfo.email}</span>
+              {!isLoading && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-sm">
+                    <Mail className="h-4 w-4 text-muted-foreground" />
+                    <span>{profile.personalInfo.email || 'Not provided'}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-sm">
+                    <Phone className="h-4 w-4 text-muted-foreground" />
+                    <span>{profile.personalInfo.phone || 'Not provided'}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-sm">
+                    <MapPin className="h-4 w-4 text-muted-foreground" />
+                    <span className="truncate">{profile.personalInfo.address || 'Not provided'}</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 text-sm">
-                  <Phone className="h-4 w-4 text-muted-foreground" />
-                  <span>{profile.personalInfo.phone}</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm">
-                  <MapPin className="h-4 w-4 text-muted-foreground" />
-                  <span className="truncate">{profile.personalInfo.address}</span>
-                </div>
-              </div>
+              )}
             </CardContent>
           </Card>
         </div>
 
         {/* Main Content */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Personal Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <User className="h-5 w-5" />
-                Personal Information
-              </CardTitle>
-              <CardDescription>
-                Update your personal details and contact information
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="firstName">First Name</Label>
-                  <Input
-                    id="firstName"
-                    value={profile.personalInfo.firstName}
-                    onChange={(e) => updateProfile("personalInfo", "firstName", e.target.value)}
-                    disabled={!isEditing}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="lastName">Last Name</Label>
-                  <Input
-                    id="lastName"
-                    value={profile.personalInfo.lastName}
-                    onChange={(e) => updateProfile("personalInfo", "lastName", e.target.value)}
-                    disabled={!isEditing}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email Address</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={profile.personalInfo.email}
-                    onChange={(e) => updateProfile("personalInfo", "email", e.target.value)}
-                    disabled={!isEditing}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="phone">Phone Number</Label>
-                  <Input
-                    id="phone"
-                    value={profile.personalInfo.phone}
-                    onChange={(e) => updateProfile("personalInfo", "phone", e.target.value)}
-                    disabled={!isEditing}
-                  />
-                </div>
-                <div className="space-y-2 md:col-span-2">
-                  <Label htmlFor="address">Address</Label>
-                  <Textarea
-                    id="address"
-                    value={profile.personalInfo.address}
-                    onChange={(e) => updateProfile("personalInfo", "address", e.target.value)}
-                    disabled={!isEditing}
-                    rows={2}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="emergencyContact">Emergency Contact</Label>
-                  <Input
-                    id="emergencyContact"
-                    value={profile.personalInfo.emergencyContact}
-                    onChange={(e) => updateProfile("personalInfo", "emergencyContact", e.target.value)}
-                    disabled={!isEditing}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="relationship">Relationship to Student</Label>
-                  <Select
-                    value={profile.personalInfo.relationship}
-                    onValueChange={(value) => updateProfile("personalInfo", "relationship", value)}
-                    disabled={!isEditing}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Mother">Mother</SelectItem>
-                      <SelectItem value="Father">Father</SelectItem>
-                      <SelectItem value="Guardian">Guardian</SelectItem>
-                      <SelectItem value="Grandparent">Grandparent</SelectItem>
-                      <SelectItem value="Other">Other</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          {isLoading ? (
+            <div className="space-y-6">
+              {[1, 2, 3].map((i) => (
+                <Card key={i}>
+                  <CardHeader>
+                    <div className="h-6 w-48 bg-muted animate-pulse rounded" />
+                    <div className="h-4 w-64 bg-muted animate-pulse rounded" />
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {[1, 2, 3, 4].map((j) => (
+                        <div key={j} className="space-y-2">
+                          <div className="h-4 w-24 bg-muted animate-pulse rounded" />
+                          <div className="h-10 w-full bg-muted animate-pulse rounded" />
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <>
+              {/* Personal Information */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <User className="h-5 w-5" />
+                    Personal Information
+                  </CardTitle>
+                  <CardDescription>
+                    Update your personal details and contact information
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="firstName">First Name</Label>
+                      <Input
+                        id="firstName"
+                        value={profile.personalInfo.firstName}
+                        onChange={(e) => updateProfile("personalInfo", "firstName", e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="Enter first name"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="lastName">Last Name</Label>
+                      <Input
+                        id="lastName"
+                        value={profile.personalInfo.lastName}
+                        onChange={(e) => updateProfile("personalInfo", "lastName", e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="Enter last name"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="email">Email Address</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        value={profile.personalInfo.email}
+                        onChange={(e) => updateProfile("personalInfo", "email", e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="Enter email address"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="phone">Phone Number</Label>
+                      <Input
+                        id="phone"
+                        value={profile.personalInfo.phone}
+                        onChange={(e) => updateProfile("personalInfo", "phone", e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="Enter phone number"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="address">Address</Label>
+                      <Textarea
+                        id="address"
+                        value={profile.personalInfo.address}
+                        onChange={(e) => updateProfile("personalInfo", "address", e.target.value)}
+                        disabled={!isEditing}
+                        rows={2}
+                        placeholder="Enter your address"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="emergencyContact">Emergency Contact</Label>
+                      <Input
+                        id="emergencyContact"
+                        value={profile.personalInfo.emergencyContact}
+                        onChange={(e) => updateProfile("personalInfo", "emergencyContact", e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="Enter emergency contact"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="relationship">Relationship to Student</Label>
+                      <Select
+                        value={profile.personalInfo.relationship}
+                        onValueChange={(value) => updateProfile("personalInfo", "relationship", value)}
+                        disabled={!isEditing}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Mother">Mother</SelectItem>
+                          <SelectItem value="Father">Father</SelectItem>
+                          <SelectItem value="Guardian">Guardian</SelectItem>
+                          <SelectItem value="Grandparent">Grandparent</SelectItem>
+                          <SelectItem value="Other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
 
           {/* Preferences */}
           <Card>
@@ -516,6 +701,8 @@ export function ManageProfile({ selectedStudent, profilePicture, onProfilePictur
               </div>
             </CardContent>
           </Card>
+            </>
+          )}
         </div>
       </div>
     </div>

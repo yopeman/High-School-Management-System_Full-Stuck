@@ -47,9 +47,10 @@ interface DashboardOverviewProps {
     avatar: string
   }
   onNavigate?: (page: string) => void
+  parentProfile?: { name: string; email: string } | null
 }
 
-export function DashboardOverview({ selectedStudent, onNavigate }: DashboardOverviewProps) {
+export function DashboardOverview({ selectedStudent, onNavigate, parentProfile }: DashboardOverviewProps) {
   const downloadReportCard = () => {
     const reportContent = `ACADEMIC REPORT CARD
 ========================
@@ -96,7 +97,9 @@ For any queries, please contact the school administration.
     <div className="space-y-6">
       {/* Welcome Section */}
       <div className="space-y-2">
-        <h2 className="text-2xl font-bold">Welcome back, Sarah!</h2>
+        <h2 className="text-2xl font-bold">
+          Welcome back, {parentProfile?.name || 'Parent'}!
+        </h2>
         <p className="text-muted-foreground">Here's what's happening with {selectedStudent.name}'s academic journey.</p>
       </div>
 

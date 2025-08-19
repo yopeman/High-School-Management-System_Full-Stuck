@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import {
   Bell,
   BookOpen,
@@ -58,8 +58,8 @@ import { SettingsPage } from "./pages/settings"
 
 // Sample data
 const students = [
-  { id: 1, name: "Emma Johnson", grade: "Grade 10", class: "10-A", avatar: "/placeholder.svg?height=32&width=32" },
-  { id: 2, name: "Liam Johnson", grade: "Grade 8", class: "8-B", avatar: "/placeholder.svg?height=32&width=32" },
+  { id: 1, name: "Abraham Demsew", grade: "Grade 10", class: "10-A", avatar: "/placeholder.svg?height=32&width=32" },
+  { id: 2, name: "Eyob Demsew", grade: "Grade 8", class: "8-B", avatar: "/placeholder.svg?height=32&width=32" },
 ]
 
 // Fallback mock data for development/testing
@@ -159,6 +159,7 @@ export default function ParentDashboard() {
   const [activePage, setActivePage] = useState("dashboard")
   const [notifications, setNotifications] = useState(mockNotificationsData)
   const [profilePicture, setProfilePicture] = useState("/placeholder-user.jpg")
+  const [parentProfile, setParentProfile] = useState<{ name: string; email: string } | null>(null)
   const { logout, user, token: authToken } = useAuth()
   const { theme, setTheme } = useTheme()
 
@@ -220,6 +221,32 @@ export default function ParentDashboard() {
     }
   }
 
+  // Load parent profile data
+  const loadParentProfile = useCallback(async () => {
+    if (!authToken || !user) return
+    
+    try {
+      apiClient.setToken(authToken)
+      const response = await apiClient.getProfile()
+      
+      if (response.success && response.data) {
+        setParentProfile({
+          name: response.data.name || 'Parent',
+          email: response.data.email || ''
+        })
+      }
+    } catch (error) {
+      console.error('Failed to load parent profile:', error)
+      // Set default name if loading fails
+      setParentProfile({ name: 'Parent', email: '' })
+    }
+  }, [authToken, user])
+
+  // Load parent profile on component mount
+  useEffect(() => {
+    loadParentProfile()
+  }, [loadParentProfile])
+
   // Fetch notifications on component mount
   useEffect(() => {
     fetchNotifications()
@@ -236,7 +263,11 @@ export default function ParentDashboard() {
   const renderPageContent = () => {
     switch (activePage) {
       case "dashboard":
-        return <DashboardOverview selectedStudent={selectedStudent} onNavigate={setActivePage} />
+        return <DashboardOverview 
+          selectedStudent={selectedStudent} 
+          onNavigate={setActivePage}
+          parentProfile={parentProfile}
+        />
       case "profile":
         return <ChildProfile selectedStudent={selectedStudent} />
       case "timetable":
@@ -262,6 +293,7 @@ export default function ParentDashboard() {
           selectedStudent={selectedStudent} 
           profilePicture={profilePicture}
           onProfilePictureChange={setProfilePicture}
+          onProfileUpdate={loadParentProfile}
         />
       case "settings":
         return <SettingsPage selectedStudent={selectedStudent} />
@@ -400,7 +432,7 @@ export default function ParentDashboard() {
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
                       {item.key === "notifications" && unreadCount > 0 && (
-                        <Badge variant="destructive" className="ml-auto h-5 w-5 rounded-full p-0 text-xs">
+                        <Badge variant="destructive" className="ml-auto h-5 w-5 rounded-full p-0 text-xs flex items-center justify-center">
                           {unreadCount}
                         </Badge>
                       )}
@@ -463,7 +495,7 @@ export default function ParentDashboard() {
                 <Button variant="ghost" size="icon" className="relative">
                   <Bell className="h-4 w-4" />
                   {unreadCount > 0 && (
-                    <Badge variant="destructive" className="absolute -top-1 -right-1 h-4 w-4 rounded-full p-0 text-xs">
+                    <Badge variant="destructive" className="absolute -top-1 -right-1 h-4 w-4 rounded-full p-0 text-xs flex items-center justify-center">
                       {unreadCount}
                     </Badge>
                   )}
