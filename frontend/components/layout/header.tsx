@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { GraduationCap, Menu, X } from "lucide-react"
 import Link from "next/link"
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { apiClient } from '@/lib/api'
 import { useRouter } from "next/navigation"
 
 interface HeaderProps {
@@ -14,6 +15,69 @@ interface HeaderProps {
 
 export function Header({ currentPage, registrationOpen = true }: HeaderProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  // registrationOpenState is the single source of truth for the header button.
+  // Preference order: backend/localStorage -> prop fallback
+  const [registrationOpenState, setRegistrationOpenState] = useState<boolean>(registrationOpen)
+
+  useEffect(() => {
+    // Initialize from localStorage if available
+    try {
+      if (typeof window !== 'undefined') {
+        const raw = localStorage.getItem('registrationSettings')
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (typeof parsed.isOpen === 'boolean') {
+            setRegistrationOpenState(parsed.isOpen)
+            return
+          }
+        }
+      }
+    } catch (_) {}
+
+    // Fallback: fetch from backend
+    let mounted = true
+    ;(async () => {
+      try {
+        const res = await apiClient.getRegistrationSettings()
+        if (!mounted) return
+        if (res.success && res.data && typeof res.data.isOpen === 'boolean') {
+          setRegistrationOpenState(res.data.isOpen)
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('registrationSettings', JSON.stringify(res.data))
+          }
+        }
+      } catch (_err) {
+        // ignore
+      }
+    })()
+
+    // Listen for storage events so updates elsewhere reflect immediately
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'registrationSettings' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue)
+          if (typeof parsed.isOpen === 'boolean') setRegistrationOpenState(parsed.isOpen)
+        } catch (_) {}
+      }
+    }
+    window.addEventListener('storage', onStorage)
+
+    // Also listen for same-tab updates dispatched via CustomEvent
+    const onCustom = (e: Event) => {
+      try {
+        const ce = e as CustomEvent
+        const data = ce.detail
+        if (data && typeof data.isOpen === 'boolean') setRegistrationOpenState(data.isOpen)
+      } catch (_) {}
+    }
+    window.addEventListener('registrationSettingsUpdated', onCustom as EventListener)
+
+    return () => {
+      mounted = false
+  window.removeEventListener('storage', onStorage)
+  window.removeEventListener('registrationSettingsUpdated', onCustom as EventListener)
+    }
+  }, [])
   const router = useRouter()
 
   return (
@@ -62,7 +126,7 @@ export function Header({ currentPage, registrationOpen = true }: HeaderProps) {
           <Button variant="outline" size="sm" onClick={() => router.push("/login")}>
             Login
           </Button>
-          {registrationOpen ? (
+          {registrationOpenState ? (
             <Link href="/registration">
               <Button size="sm">
                 Register
@@ -138,7 +202,7 @@ export function Header({ currentPage, registrationOpen = true }: HeaderProps) {
               }}>
                 Login
               </Button>
-              {registrationOpen ? (
+              {registrationOpenState ? (
                 <Link href="/registration" className="w-full">
                   <Button size="sm" className="w-full">
                     Register

@@ -40,6 +40,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
 import { useToast } from "@/components/ui/use-toast"
+import { useAuth } from "@/hooks/useAuth"
 import { apiClient } from "@/lib/api"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
@@ -50,52 +51,184 @@ export function DashboardPage() {
 
 export function DashboardContent() {
   const { toast } = useToast()
+  const { user, token } = useAuth()
   const [registrationOpen, setRegistrationOpen] = useState(false)
   const [registrationStartDate, setRegistrationStartDate] = useState<string | null>(null)
   const [registrationEndDate, setRegistrationEndDate] = useState<string | null>(null)
   const [regLoading, setRegLoading] = useState(false)
   const [regSaving, setRegSaving] = useState(false)
 
+  // Function to load settings from database
+  const loadSettingsFromDatabase = async () => {
+    setRegLoading(true)
+    try {
+      console.log('🔄 Loading registration settings from database...')
+      console.log('🔑 Auth state:', { user: user?.role, hasToken: !!token })
+      
+      // Check if API client has token
+      console.log('🔑 API Client token check:', { hasToken: !!(apiClient as any).token })
+      
+      // Ensure API client has the token
+      if ((apiClient as any).token !== token) {
+        console.log('🔑 Setting API client token...')
+        ;(apiClient as any).setToken(token)
+      }
+      
+      const res = await apiClient.getRegistrationSettings()
+      console.log('📡 API Response:', res)
+      
+      if (res.success && res.data) {
+        console.log('✅ Successfully loaded settings:', res.data)
+        
+        // CRITICAL: Always use the database response to set the state
+        const dbIsOpen = !!res.data?.isOpen
+        const dbStartDate = res.data?.startDate
+        const dbEndDate = res.data?.endDate
+        
+        console.log('🔄 Setting frontend state from database:', {
+          isOpen: dbIsOpen,
+          startDate: dbStartDate,
+          endDate: dbEndDate
+        })
+        
+        setRegistrationOpen(dbIsOpen)
+        setRegistrationStartDate(dbStartDate)
+        setRegistrationEndDate(dbEndDate)
+        
+        console.log('✅ Frontend state synchronized with database')
+        
+        // Show success message
+        toast({
+          title: "Settings Loaded",
+          description: `Registration is currently ${dbIsOpen ? 'OPEN' : 'CLOSED'} according to database.`,
+        })
+      } else {
+        console.error('❌ Failed to load registration settings:', res.error)
+        toast({
+          title: "Error",
+          description: "Failed to load registration settings from database",
+          variant: "destructive",
+        })
+      }
+    } catch (error) {
+      console.error('❌ Error loading registration settings:', error)
+      toast({
+        title: "Error",
+        description: "Failed to load registration settings from database",
+        variant: "destructive",
+      })
+    } finally {
+      setRegLoading(false)
+    }
+  }
+
   // Load current settings on mount
   useEffect(() => {
-    const load = async () => {
-      setRegLoading(true)
-      try {
-        const res = await apiClient.getRegistrationSettings()
-        if (res.success && res.data) {
-          setRegistrationOpen(!!res.data.isOpen)
-          setRegistrationStartDate(res.data.startDate)
-          setRegistrationEndDate(res.data.endDate)
-        }
-      } finally {
-        setRegLoading(false)
-      }
+    // Only load if we have authentication
+    if (user && token) {
+      loadSettingsFromDatabase()
+    } else {
+      console.log('⏳ Waiting for authentication...')
     }
-    load()
-  }, [])
+  }, [toast, user, token])
 
   const handleSaveRegistration = async () => {
     if (registrationStartDate && registrationEndDate && registrationStartDate > registrationEndDate) {
       toast({ title: "Invalid dates", description: "Start date must be before end date.", variant: "destructive" })
       return
     }
+    
+    if (!user || !token) {
+      toast({ 
+        title: "Authentication Error", 
+        description: "You must be logged in to save settings", 
+        variant: "destructive" 
+      })
+      return
+    }
+    
     setRegSaving(true)
     try {
-      const res = await apiClient.updateRegistrationSettings({
+      const payload = {
         isOpen: registrationOpen,
         startDate: registrationStartDate,
         endDate: registrationEndDate,
-      })
-      if (res.success && res.data) {
-        toast({ title: "Saved", description: registrationOpen ? "Registration is now open." : "Registration is now closed." })
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('registrationSettings', JSON.stringify(res.data))
-        }
-      } else {
-        toast({ title: "Failed to save", description: res.error || "Please try again.", variant: "destructive" })
       }
-    } catch (e) {
-      toast({ title: "Failed to save", description: e instanceof Error ? e.message : "Please try again.", variant: "destructive" })
+      console.log('💾 Saving registration settings to database:', payload)
+      console.log('🔑 Auth state during save:', { user: user?.role, hasToken: !!token })
+      
+      // Ensure API client has the token
+      if ((apiClient as any).token !== token) {
+        console.log('🔑 Setting API client token...')
+        ;(apiClient as any).setToken(token)
+      }
+      
+      const res = await apiClient.updateRegistrationSettings(payload)
+      console.log('📡 Save API Response:', res)
+      
+      if (res.success && res.data) {
+        console.log('✅ Registration settings saved to database:', res.data)
+        
+        // CRITICAL FIX: Update the frontend state with the response from the database
+        // This ensures the frontend state matches what's actually in the database
+        const newIsOpen = !!res.data.isOpen
+        const newStartDate = res.data.startDate
+        const newEndDate = res.data.endDate
+        
+        console.log('🔄 Updating frontend state:', {
+          old: { isOpen: registrationOpen, startDate: registrationStartDate, endDate: registrationEndDate },
+          new: { isOpen: newIsOpen, startDate: newStartDate, endDate: newEndDate }
+        })
+        
+        setRegistrationOpen(newIsOpen)
+        setRegistrationStartDate(newStartDate)
+        setRegistrationEndDate(newEndDate)
+        
+        console.log('✅ Frontend state updated to match database')
+        
+        toast({ 
+          title: "Settings Saved!", 
+          description: `Registration is now ${newIsOpen ? 'open' : 'closed'}. Changes have been saved to the database and will persist after refresh.` 
+        })
+        
+        // Update localStorage for landing page
+        if (typeof window !== 'undefined') {
+          const toStore = { ...res.data, updatedAt: (res.data as any).updatedAt || new Date().toISOString() }
+          localStorage.setItem('registrationSettings', JSON.stringify(toStore))
+          // Notify other listeners in the same tab
+          window.dispatchEvent(new CustomEvent('registrationSettingsUpdated', { detail: toStore }))
+        }
+        
+        // Force a re-render to ensure the UI updates
+        setTimeout(() => {
+          console.log('🔍 Final state verification:', {
+            frontendState: newIsOpen,
+            databaseState: res.data?.isOpen,
+            match: newIsOpen === !!res.data?.isOpen
+          })
+        }, 100)
+        
+        // CRITICAL: Reload from database to ensure perfect synchronization
+        console.log('🔄 Reloading from database to ensure sync...')
+        setTimeout(() => {
+          loadSettingsFromDatabase()
+        }, 200)
+        
+      } else {
+        console.error('❌ Failed to save registration settings:', res.error)
+        toast({ 
+          title: "Failed to save", 
+          description: res.error || "Please try again.", 
+          variant: "destructive" 
+        })
+      }
+    } catch (error) {
+      console.error('❌ Error saving registration settings:', error)
+      toast({ 
+        title: "Failed to save", 
+        description: error instanceof Error ? error.message : "Please try again.", 
+        variant: "destructive" 
+      })
     } finally {
       setRegSaving(false)
     }
@@ -198,7 +331,15 @@ export function DashboardContent() {
             <Label htmlFor="registration-toggle" className="text-sm font-medium">
               Registration Status
             </Label>
-            <Switch id="registration-toggle" checked={registrationOpen} onCheckedChange={setRegistrationOpen} disabled={regLoading || regSaving} />
+            <Switch 
+              id="registration-toggle" 
+              checked={registrationOpen} 
+              onCheckedChange={(checked) => {
+                console.log('🔄 Toggle changed from', registrationOpen, 'to', checked)
+                setRegistrationOpen(checked)
+              }} 
+              disabled={regLoading || regSaving} 
+            />
           </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
@@ -226,8 +367,58 @@ export function DashboardContent() {
             <AlertCircle className="h-4 w-4" />
             <span>Current registrations: 156 pending approval</span>
           </div>
+          
+          {/* Debug Info */}
+          <div className="p-3 bg-muted/50 rounded-lg text-xs">
+            <p><strong>Debug Info:</strong></p>
+            <p>User Role: {user?.role || 'Not loaded'}</p>
+            <p>Has Token: {token ? 'Yes' : 'No'}</p>
+            <p>Current State: {registrationOpen ? 'Open' : 'Closed'}</p>
+            <p>Start Date: {registrationStartDate || 'Not set'}</p>
+            <p>End Date: {registrationEndDate || 'Not set'}</p>
+            <p>Loading: {regLoading ? 'Yes' : 'No'}</p>
+            <p>Saving: {regSaving ? 'Yes' : 'No'}</p>
+          </div>
           <Separator />
           <div className="flex justify-end gap-2">
+            <Button 
+              variant="outline" 
+              onClick={() => {
+                console.log('🔄 Manual refresh requested')
+                loadSettingsFromDatabase()
+              }} 
+              disabled={regLoading}
+            >
+              {regLoading ? 'Refreshing...' : 'Refresh Settings'}
+            </Button>
+            <Button 
+              variant="outline" 
+              onClick={async () => {
+                console.log('🔍 Verifying current state...')
+                // Show current frontend state vs what should be in database
+                console.log('Frontend State:', {
+                  registrationOpen,
+                  registrationStartDate,
+                  registrationEndDate
+                })
+                
+                // Also check what's actually in the database
+                try {
+                  const res = await apiClient.getRegistrationSettings()
+                  if (res.success && res.data) {
+                    console.log('Database State:', res.data)
+                    toast({
+                      title: "State Comparison",
+                      description: `Frontend: ${registrationOpen ? 'OPEN' : 'CLOSED'} | Database: ${res.data.isOpen ? 'OPEN' : 'CLOSED'}`,
+                    })
+                  }
+                } catch (error) {
+                  console.error('Error checking database state:', error)
+                }
+              }}
+            >
+              Verify State
+            </Button>
             <Button variant="outline" onClick={() => window.location.reload()} disabled={regSaving}>Reset</Button>
             <Button onClick={handleSaveRegistration} disabled={regSaving}>
               {regSaving ? 'Saving...' : 'Save'}

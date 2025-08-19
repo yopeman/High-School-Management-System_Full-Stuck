@@ -43,10 +43,29 @@ export default function LandingPage() {
       try {
         const res = await apiClient.getRegistrationSettings()
         if (res.success && res.data) {
+          // If we have a cached copy that is newer, prefer it (handles local fallback saves)
+          if (typeof window !== 'undefined') {
+            const cachedRaw = localStorage.getItem('registrationSettings')
+            if (cachedRaw) {
+              try {
+                const cached = JSON.parse(cachedRaw) as { isOpen: boolean; startDate: string | null; endDate: string | null; updatedAt?: string }
+                if (cached.updatedAt && (res.data as any).updatedAt) {
+                  const cachedTime = new Date(cached.updatedAt).getTime()
+                  const serverTime = new Date((res.data as any).updatedAt).getTime()
+                  if (!isNaN(cachedTime) && cachedTime > serverTime) {
+                    setRegistrationOpen(!!cached.isOpen)
+                    setRegistrationDeadline(cached.endDate)
+                    return
+                  }
+                }
+              } catch (_) {}
+            }
+          }
           setRegistrationOpen(res.data.isOpen)
           setRegistrationDeadline(res.data.endDate)
           if (typeof window !== 'undefined') {
-            localStorage.setItem('registrationSettings', JSON.stringify(res.data))
+            const toStore = { ...res.data, updatedAt: (res.data as any).updatedAt || new Date().toISOString() }
+            localStorage.setItem('registrationSettings', JSON.stringify(toStore))
           }
           return
         }
@@ -66,6 +85,25 @@ export default function LandingPage() {
       }
     }
     load()
+    // Listen for same-tab updates to update the UI immediately
+    const onCustom = (e: Event) => {
+      try {
+        const ce = e as CustomEvent
+        const data = ce.detail
+        if (data && typeof data.isOpen === 'boolean') {
+          setRegistrationOpen(!!data.isOpen)
+          setRegistrationDeadline(data.endDate || null)
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('registrationSettings', JSON.stringify(data))
+          }
+        }
+      } catch (_) {}
+    }
+    window.addEventListener('registrationSettingsUpdated', onCustom as EventListener)
+
+    return () => {
+      window.removeEventListener('registrationSettingsUpdated', onCustom as EventListener)
+    }
   }, [])
 
   return (

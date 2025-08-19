@@ -75,6 +75,7 @@ import { useAuth } from "@/hooks/useAuth"
 import { apiClient } from "@/lib/api"
 import { useToast } from "@/components/ui/use-toast"
 
+
 const navigationItems = [
   {
     title: "Dashboard",
@@ -245,53 +246,66 @@ export function AdminDashboard() {
   const [isSaving, setIsSaving] = useState(false)
   const lastSavedRef = useRef<{ isOpen: boolean; startDate: string | null; endDate: string | null } | null>(null)
 
-  const currentSettings = useMemo(() => ({
-    isOpen: registrationOpen,
-    startDate: registrationStartDate || null,
-    endDate: registrationEndDate || null,
-  }), [registrationOpen, registrationStartDate, registrationEndDate])
+  const currentSettings = useMemo(() => {
+    const settings = {
+      isOpen: registrationOpen,
+      startDate: registrationStartDate || null,
+      endDate: registrationEndDate || null,
+    }
+    console.log('🔄 Current settings state:', settings)
+    return settings
+  }, [registrationOpen, registrationStartDate, registrationEndDate])
 
   const isDirty = useMemo(() => {
     const last = lastSavedRef.current
-    if (!last) return true
-    return (
+    if (!last) {
+      console.log('🔄 isDirty: true (no last saved state)')
+      return true
+    }
+    const dirty = (
       last.isOpen !== currentSettings.isOpen ||
       (last.startDate || null) !== (currentSettings.startDate || null) ||
       (last.endDate || null) !== (currentSettings.endDate || null)
     )
+    console.log('🔄 isDirty calculation:', {
+      last: last,
+      current: currentSettings,
+      isDirty: dirty
+    })
+    return dirty
   }, [currentSettings])
 
   useEffect(() => {
     // Load registration settings on mount
     const loadSettings = async () => {
       try {
+        console.log('🔄 Loading registration settings from database...')
         const res = await apiClient.getRegistrationSettings()
+        console.log('📡 API Response:', res)
+        
         if (res.success && res.data) {
+          console.log('✅ Successfully loaded settings:', res.data)
           setRegistrationOpen(res.data.isOpen)
           setRegistrationStartDate(res.data.startDate || "")
           setRegistrationEndDate(res.data.endDate || "")
-          // Keep a local cache for fallback
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('registrationSettings', JSON.stringify(res.data))
-          }
           lastSavedRef.current = { ...res.data }
+          console.log('✅ State updated - registrationOpen:', res.data.isOpen)
           return
+        } else {
+          console.error('❌ Failed to load registration settings:', res.error)
+          toast({
+            title: "Error",
+            description: "Failed to load registration settings from database",
+            variant: "destructive",
+          })
         }
-      } catch (_) {
-        // ignore and fallback
-      }
-      // Fallback to localStorage if API unavailable or using mock auth
-      if (typeof window !== 'undefined') {
-        const cached = localStorage.getItem('registrationSettings')
-        if (cached) {
-          try {
-            const parsed = JSON.parse(cached) as { isOpen: boolean; startDate: string | null; endDate: string | null }
-            setRegistrationOpen(!!parsed.isOpen)
-            setRegistrationStartDate(parsed.startDate || "")
-            setRegistrationEndDate(parsed.endDate || "")
-            lastSavedRef.current = { ...parsed }
-          } catch {}
-        }
+      } catch (error) {
+        console.error('❌ Error loading registration settings:', error)
+        toast({
+          title: "Error",
+          description: "Failed to load registration settings from database",
+          variant: "destructive",
+        })
       }
     }
     loadSettings()
@@ -400,7 +414,14 @@ export function AdminDashboard() {
                 <Label htmlFor="registration-toggle" className="text-sm font-medium">
                   Registration Status
                 </Label>
-                <Switch id="registration-toggle" checked={registrationOpen} onCheckedChange={setRegistrationOpen} />
+                <Switch 
+                  id="registration-toggle" 
+                  checked={registrationOpen} 
+                  onCheckedChange={(checked) => {
+                    console.log('🔄 Toggle changed from', registrationOpen, 'to', checked)
+                    setRegistrationOpen(checked)
+                  }} 
+                />
               </div>
               <div className="flex items-center gap-3">
                 <Button
@@ -409,32 +430,43 @@ export function AdminDashboard() {
                     setIsSaving(true)
                     const payload = { ...currentSettings }
                     try {
-                      const isMock = !!token && token.startsWith('mock-token-')
-                      if (!isMock) {
-                        const res = await apiClient.updateRegistrationSettings(payload)
-                        if (res.success && res.data) {
-                          if (typeof window !== 'undefined') {
-                            localStorage.setItem('registrationSettings', JSON.stringify(res.data))
-                          }
-                          lastSavedRef.current = { ...res.data }
-                          toast({ title: 'Registration settings saved', description: 'Landing page will reflect the changes.' })
-                          return
+                      console.log('💾 Saving registration settings to database:', payload)
+                      console.log('🔑 Current token:', token ? 'Present' : 'Missing')
+                      
+                      const res = await apiClient.updateRegistrationSettings(payload)
+                      console.log('📡 Save API Response:', res)
+                      
+                      if (res.success && res.data) {
+                        console.log('✅ Registration settings saved to database:', res.data)
+                        lastSavedRef.current = { ...res.data }
+                        
+                        // Update localStorage for landing page
+                        if (typeof window !== 'undefined') {
+                          const toStore = { ...res.data, updatedAt: (res.data as any).updatedAt || new Date().toISOString() }
+                          localStorage.setItem('registrationSettings', JSON.stringify(toStore))
+                          // Notify other listeners in the same tab
+                          window.dispatchEvent(new CustomEvent('registrationSettingsUpdated', { detail: toStore }))
                         }
-                        // Backend responded but not success; fallback
+                        
+                        toast({ 
+                          title: 'Settings Saved!', 
+                          description: 'Registration settings have been saved to the database and will persist after refresh.' 
+                        })
+                      } else {
+                        console.error('❌ Failed to save registration settings:', res.error)
+                        toast({
+                          title: "Error",
+                          description: res.error || "Failed to save registration settings to database",
+                          variant: "destructive",
+                        })
                       }
-                      // Fallback: persist locally so landing page can read
-                      if (typeof window !== 'undefined') {
-                        localStorage.setItem('registrationSettings', JSON.stringify(payload))
-                      }
-                      lastSavedRef.current = { ...payload }
-                      toast({ title: 'Registration settings saved (local)', description: 'Using local settings; backend update unavailable.' })
-                    } catch (e) {
-                      // On error, still persist locally
-                      if (typeof window !== 'undefined') {
-                        localStorage.setItem('registrationSettings', JSON.stringify(payload))
-                      }
-                      lastSavedRef.current = { ...payload }
-                      toast({ title: 'Registration settings saved (local)', description: 'Using local settings due to an error.' })
+                    } catch (error) {
+                      console.error('❌ Error saving registration settings:', error)
+                      toast({
+                        title: "Error",
+                        description: "Failed to save registration settings to database",
+                        variant: "destructive",
+                      })
                     } finally {
                       setIsSaving(false)
                     }
@@ -699,6 +731,8 @@ export function AdminDashboard() {
                 </Button>
               </CardContent>
             </Card>
+
+
           </div>
         </div>
       </SidebarInset>
