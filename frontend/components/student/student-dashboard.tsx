@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef } from "react"
+import { useState, useRef, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -52,6 +52,7 @@ import {
   Loader2,
   EyeOff,
   X,
+  Activity,
 } from "lucide-react"
 import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
@@ -65,6 +66,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AppSidebar } from "./app-sidebar"
 import { useAuth } from "@/hooks/useAuth"
 import { useTheme } from "next-themes"
+import { apiClient } from "@/lib/api"
 
 export default function StudentDashboard() {
   const [activeSection, setActiveSection] = useState("dashboard")
@@ -73,7 +75,16 @@ export default function StudentDashboard() {
   const [notifications, setNotifications] = useState(3)
   const [showLogoutDialog, setShowLogoutDialog] = useState(false)
   const { theme, setTheme } = useTheme()
-  const { logout } = useAuth()
+  const { user, token, logout, isLoading: authLoading } = useAuth()
+  
+  // Show loading while auth is initializing
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
+      </div>
+    )
+  }
   
   // New state for functionality
   const [selectedAssignmentToSubmit, setSelectedAssignmentToSubmit] = useState("")
@@ -83,6 +94,18 @@ export default function StudentDashboard() {
   const [uploadingImage, setUploadingImage] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const assignmentFileInputRef = useRef<HTMLInputElement>(null)
+
+  // Real data state
+  const [assignmentsData, setAssignmentsData] = useState<any[]>([])
+  const [resourcesData, setResourcesData] = useState<any[]>([])
+  const [announcementsData, setAnnouncementsData] = useState<any[]>([])
+  const [submissionsData, setSubmissionsData] = useState<any[]>([])
+  const [dataLoading, setDataLoading] = useState({
+    assignments: false,
+    resources: false,
+    announcements: false,
+    submissions: false
+  })
 
   const studentData = {
     name: "John Smith",
@@ -97,6 +120,19 @@ export default function StudentDashboard() {
     dateOfBirth: "2007-05-15",
     bloodGroup: "O+",
   }
+
+  // Profile state
+  const [profileData, setProfileData] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    address: "",
+    profile_image: "",
+    updated_at: ""
+  })
+  const [isEditingProfile, setIsEditingProfile] = useState(false)
+  const [isSavingProfile, setIsSavingProfile] = useState(false)
+  const [profileLoading, setProfileLoading] = useState(false)
 
   // Notification data with read status
   const [notificationsData, setNotificationsData] = useState([
@@ -178,6 +214,192 @@ export default function StudentDashboard() {
     setNotifications(prev => Math.max(0, prev - 1))
   }
 
+  // Data fetching functions
+  const loadAssignments = async () => {
+    if (!user || !token) return
+    
+    setDataLoading(prev => ({ ...prev, assignments: true }))
+    try {
+      apiClient.setToken(token)
+      const response = await apiClient.getMyAssignments()
+      if (response.success && response.data) {
+        setAssignmentsData(response.data)
+      }
+    } catch (error) {
+      console.error('Error loading assignments:', error)
+    } finally {
+      setDataLoading(prev => ({ ...prev, assignments: false }))
+    }
+  }
+
+  const loadResources = async () => {
+    if (!user || !token) return
+    
+    setDataLoading(prev => ({ ...prev, resources: true }))
+    try {
+      apiClient.setToken(token)
+      const response = await apiClient.getMyResources()
+      if (response.success && response.data) {
+        setResourcesData(response.data)
+      }
+    } catch (error) {
+      console.error('Error loading resources:', error)
+    } finally {
+      setDataLoading(prev => ({ ...prev, resources: false }))
+    }
+  }
+
+  const loadAnnouncements = async () => {
+    if (!user || !token) return
+    
+    setDataLoading(prev => ({ ...prev, announcements: true }))
+    try {
+      apiClient.setToken(token)
+      const response = await apiClient.getMyAnnouncements()
+      if (response.success && response.data) {
+        setAnnouncementsData(response.data)
+      }
+    } catch (error) {
+      console.error('Error loading announcements:', error)
+    } finally {
+      setDataLoading(prev => ({ ...prev, announcements: false }))
+    }
+  }
+
+  const loadSubmissions = async () => {
+    if (!user || !token) return
+    
+    setDataLoading(prev => ({ ...prev, submissions: true }))
+    try {
+      apiClient.setToken(token)
+      const response = await apiClient.getMySubmissions()
+      if (response.success && response.data) {
+        setSubmissionsData(response.data)
+      }
+    } catch (error) {
+      console.error('Error loading submissions:', error)
+    } finally {
+      setDataLoading(prev => ({ ...prev, submissions: false }))
+    }
+  }
+
+  // Load profile data from backend
+  const loadProfileData = async () => {
+    if (!user || !token) {
+      console.log('🔐 Cannot load profile: missing auth data', { user: !!user, token: !!token })
+      return
+    }
+    
+    setProfileLoading(true)
+    try {
+      // Ensure API client has the token
+      apiClient.setToken(token)
+      const response = await apiClient.getProfile()
+      if (response.success && response.data) {
+        const data = response.data
+        setProfileData({
+          name: data.name || "",
+          email: data.email || "",
+          phone: data.phone || "",
+          address: data.address || "",
+          profile_image: data.profile_image || "",
+          updated_at: data.updatedAt || ""
+        })
+        // Update profile image if available
+        if (data.profile_image) {
+          // Construct the full URL for the profile image
+          // Remove /api from the base URL since images are served from root
+          const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace('/api', '');
+          const imageUrl = data.profile_image.startsWith('http') 
+            ? data.profile_image 
+            : `${baseUrl}${data.profile_image}`;
+          console.log('🖼️ Setting profile image URL:', { 
+            original: data.profile_image, 
+            constructed: imageUrl 
+          });
+          setProfileImage(imageUrl)
+        }
+      }
+    } catch (error) {
+      console.error("Error loading profile:", error)
+    } finally {
+      setProfileLoading(false)
+    }
+  }
+
+  // Save profile changes to backend
+  const saveProfileChanges = async () => {
+    if (!user || !token) {
+      console.log('🔐 Cannot save profile: missing auth data', { user: !!user, token: !!token })
+      return
+    }
+    
+    // Validate required fields
+    if (!profileData.name || profileData.name.trim().length < 2) {
+      alert("Name must be at least 2 characters long")
+      return
+    }
+    
+    if (profileData.name.trim().length > 100) {
+      alert("Name must be less than 100 characters long")
+      return
+    }
+    
+    if (!/^[a-zA-Z\s]+$/.test(profileData.name.trim())) {
+      alert("Name can only contain letters and spaces")
+      return
+    }
+    
+    setIsSavingProfile(true)
+    try {
+      // Ensure API client has the token
+      apiClient.setToken(token)
+      const response = await apiClient.updateProfile({
+        name: profileData.name.trim(),
+        phone: profileData.phone,
+        address: profileData.address
+      })
+      
+      if (response.success && response.data) {
+        const data = response.data
+        // Update local state with response data
+        setProfileData({
+          name: data.name || "",
+          email: data.email || "",
+          phone: data.phone || "",
+          address: data.address || "",
+          profile_image: data.profile_image || "",
+          updated_at: data.updatedAt || ""
+        })
+        
+        // Update profile image if it changed
+        if (data.profile_image) {
+          // Remove /api from the base URL since images are served from root
+          const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace('/api', '');
+          const imageUrl = data.profile_image.startsWith('http') 
+            ? data.profile_image 
+            : `${baseUrl}${data.profile_image}`;
+          console.log('🖼️ Profile save - updating profile image URL:', { 
+            original: data.profile_image, 
+            constructed: imageUrl 
+          });
+          setProfileImage(imageUrl)
+        }
+        
+        setIsEditingProfile(false)
+        // Show success message
+        alert(`Profile updated successfully! Your name is now "${data.name}"`)
+      } else {
+        alert("Failed to update profile: " + (response.error || "Unknown error"))
+      }
+    } catch (error) {
+      console.error("Error saving profile:", error)
+      alert("Failed to update profile")
+    } finally {
+      setIsSavingProfile(false)
+    }
+  }
+
   // Handle profile image upload
   const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -198,15 +420,49 @@ export default function StudentDashboard() {
     setUploadingImage(true)
 
     try {
-      // Simulate upload
-      await new Promise((resolve) => setTimeout(resolve, 2000))
-
-      // Create preview URL
-      const imageUrl = URL.createObjectURL(file)
-      setProfileImage(imageUrl)
-
-      alert("Profile picture updated successfully!")
+      console.log('📤 Uploading profile image:', { 
+        fileName: file.name, 
+        fileSize: file.size, 
+        fileType: file.type 
+      })
+      
+      // Ensure API client has the token
+      if (token) {
+        apiClient.setToken(token)
+      }
+      
+      // Upload to backend
+      const response = await apiClient.uploadProfileAvatar(file)
+      console.log('📤 Upload response:', response)
+      
+      if (response.success && response.data) {
+        const data = response.data
+        console.log('✅ Upload successful, updating UI with:', data.profile_image)
+        
+        // Construct the full URL for the profile image
+        // Remove /api from the base URL since images are served from root
+        const baseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace('/api', '');
+        const imageUrl = data.profile_image?.startsWith('http') 
+          ? data.profile_image 
+          : `${baseUrl}${data.profile_image || ""}`;
+        
+        console.log('🖼️ Upload success - setting profile image URL:', { 
+          original: data.profile_image, 
+          constructed: imageUrl 
+        });
+        
+        setProfileImage(imageUrl || "")
+        setProfileData(prev => ({
+          ...prev,
+          profile_image: data.profile_image || ""
+        }))
+        alert("Profile picture updated successfully!")
+      } else {
+        console.error('❌ Upload failed:', response.error)
+        alert("Failed to upload image: " + (response.error || "Unknown error"))
+      }
     } catch (error) {
+      console.error('❌ Upload error:', error)
       alert("Failed to upload image. Please try again.")
     } finally {
       setUploadingImage(false)
@@ -268,13 +524,46 @@ export default function StudentDashboard() {
     setUploadedFiles(prev => [...prev, ...files])
   }
 
+  // Load profile data when component mounts
+  useEffect(() => {
+    console.log('🔐 Auth state:', { user, token, authLoading })
+    if (user && token && !authLoading) {
+      console.log('🔐 Loading profile data...')
+      loadProfileData()
+    } else {
+      console.log('🔐 Waiting for auth to be ready...')
+    }
+  }, [user, token, authLoading])
+
+  // Load data based on active section
+  useEffect(() => {
+    if (user && token && !authLoading) {
+      switch (activeSection) {
+        case 'assignments':
+          loadAssignments()
+          break
+        case 'resources':
+          loadResources()
+          break
+        case 'announcements':
+          loadAnnouncements()
+          break
+        case 'submit-assignments':
+          loadAssignments()
+          break
+        default:
+          break
+      }
+    }
+  }, [activeSection, user, token, authLoading])
+
   const handleRemoveFile = (index: number) => {
     setUploadedFiles(prev => prev.filter((_, i) => i !== index))
   }
 
   // Handle assignment submission
   const handleSubmitAssignment = async () => {
-    if (!selectedAssignmentToSubmit) {
+    if (!selectedAssignmentToSubmit || !user || !token) {
       alert("Please select an assignment to submit")
       return
     }
@@ -285,20 +574,33 @@ export default function StudentDashboard() {
 
     setIsLoading(true)
     try {
-      // Simulate upload delay
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      // Create FormData for file upload
+      const formData = new FormData()
+      formData.append('file', uploadedFiles[0]) // For now, just send the first file
+      if (submissionNotes) {
+        formData.append('notes', submissionNotes)
+      }
+
+      // Submit to backend
+      apiClient.setToken(token)
+      const response = await apiClient.submitAssignment(parseInt(selectedAssignmentToSubmit), formData)
       
-      // Get assignment details
-      const assignment = assignmentsData.find(a => a.id.toString() === selectedAssignmentToSubmit)
-      
-      alert(`Assignment "${assignment?.title}" submitted successfully!`)
-      
-      // Reset form
-      setSelectedAssignmentToSubmit("")
-      setUploadedFiles([])
-      setSubmissionNotes("")
+      if (response.success) {
+        alert(`Assignment submitted successfully!`)
+        
+        // Reset form
+        setSelectedAssignmentToSubmit("")
+        setUploadedFiles([])
+        setSubmissionNotes("")
+        
+        // Reload assignments to show updated status
+        loadAssignments()
+      } else {
+        alert("Failed to submit assignment: " + (response.error || "Unknown error"))
+      }
       
     } catch (error) {
+      console.error("Error submitting assignment:", error)
       alert("Failed to submit assignment. Please try again.")
     } finally {
       setIsLoading(false)
@@ -307,19 +609,30 @@ export default function StudentDashboard() {
 
   // Handle resource download
   const handleResourceDownload = async (resourceId: number, title: string) => {
+    if (!user || !token) {
+      alert("Please log in to download resources")
+      return
+    }
+
     setIsLoading(true)
     try {
-      // Simulate download
-      await new Promise((resolve) => setTimeout(resolve, 1000))
-
-      // Create a dummy download
+      // Download from backend
+      apiClient.setToken(token)
+      const blob = await apiClient.downloadResource(resourceId)
+      
+      // Create download link
+      const url = window.URL.createObjectURL(blob)
       const link = document.createElement("a")
-      link.href = "#"
+      link.href = url
       link.download = `${title}.pdf`
+      document.body.appendChild(link)
       link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(url)
 
       alert(`Downloaded: ${title}`)
     } catch (error) {
+      console.error("Error downloading resource:", error)
       alert("Failed to download resource. Please try again.")
     } finally {
       setIsLoading(false)
@@ -407,118 +720,11 @@ export default function StudentDashboard() {
     ]
   }
 
-  // Mock data for Assignments
-  const assignmentsData = [
-    {
-      id: "1",
-      title: "Mathematics Assignment - Calculus",
-      subject: "Mathematics",
-      dueDate: "2024-02-15",
-      status: "Pending",
-      description: "Complete problems 1-20 from Chapter 5",
-      points: 100,
-      submitted: false,
-    },
-    {
-      id: "2",
-      title: "Physics Lab Report - Mechanics",
-      subject: "Physics",
-      dueDate: "2024-02-18",
-      status: "In Progress",
-      description: "Write a lab report on Newton's Laws experiment",
-      points: 150,
-      submitted: false,
-    },
-    {
-      id: "3",
-      title: "English Essay - Shakespeare",
-      subject: "English",
-      dueDate: "2024-02-20",
-      status: "Pending",
-      description: "Write a 1000-word essay on Hamlet",
-      points: 200,
-      submitted: false,
-    },
-    {
-      id: "4",
-      title: "Chemistry Quiz - Organic Chemistry",
-      subject: "Chemistry",
-      dueDate: "2024-02-10",
-      status: "Completed",
-      description: "Online quiz on organic compounds",
-      points: 50,
-      submitted: true,
-      score: 45,
-    },
-  ]
 
-  // Mock data for Resources
-  const resourcesData = [
-    {
-      id: 1,
-      title: "Mathematics Textbook - Calculus",
-      subject: "Mathematics",
-      type: "PDF",
-      size: "15.2 MB",
-      uploadDate: "2024-01-15",
-      downloads: 45,
-    },
-    {
-      id: 2,
-      title: "Physics Lab Manual",
-      subject: "Physics",
-      type: "PDF",
-      size: "8.7 MB",
-      uploadDate: "2024-01-20",
-      downloads: 32,
-    },
-    {
-      id: 3,
-      title: "Chemistry Study Guide",
-      subject: "Chemistry",
-      type: "DOCX",
-      size: "5.1 MB",
-      uploadDate: "2024-01-25",
-      downloads: 28,
-    },
-    {
-      id: 4,
-      title: "English Literature Notes",
-      subject: "English",
-      type: "PDF",
-      size: "12.3 MB",
-      uploadDate: "2024-02-01",
-      downloads: 38,
-    },
-  ]
 
-  // Mock data for Announcements
-  const announcementsData = [
-    {
-      id: 1,
-      title: "Parent-Teacher Conference",
-      content: "Parent-teacher conferences will be held on February 25th, 2024. Please schedule your appointment through the school portal.",
-      date: "2024-02-05",
-      priority: "High",
-      category: "General",
-    },
-    {
-      id: 2,
-      title: "Sports Day Announcement",
-      content: "Annual sports day will be held on March 15th, 2024. All students are encouraged to participate in various events.",
-      date: "2024-02-03",
-      priority: "Medium",
-      category: "Events",
-    },
-    {
-      id: 3,
-      title: "Library Hours Update",
-      content: "School library will now be open until 6:00 PM on weekdays for students who need to study after school hours.",
-      date: "2024-02-01",
-      priority: "Low",
-      category: "Academic",
-    },
-  ]
+
+
+
 
   // Mock data for Help & Support
   const helpSupportData = {
@@ -545,23 +751,40 @@ export default function StudentDashboard() {
 
   // Mock data for Settings
   const settingsData = {
-    profile: {
-      email: "john.smith@school.edu",
-      phone: "+1 (555) 123-4567",
-      notifications: {
-        email: true,
-        sms: false,
-        push: true,
-      },
-      privacy: {
-        profileVisibility: "public",
-        gradeVisibility: "private",
-      }
+    security: {
+      twoFactorAuth: false,
+      loginNotifications: true,
+      sessionTimeout: 30,
+      passwordLastChanged: "2024-01-15",
+      loginHistory: [
+        { date: "2024-01-20", time: "08:30 AM", location: "School Computer Lab", device: "Windows PC" },
+        { date: "2024-01-19", time: "07:45 PM", location: "Home", device: "iPhone" },
+        { date: "2024-01-18", time: "09:15 AM", location: "School Computer Lab", device: "Windows PC" }
+      ]
+    },
+    notifications: {
+      email: true,
+      sms: false,
+      push: true,
+      academic: true,
+      attendance: true,
+      grades: true,
+      assignments: true,
+      announcements: true
+    },
+    privacy: {
+      profileVisibility: "public",
+      gradeVisibility: "private",
+      attendanceVisibility: "private",
+      allowContactByTeachers: true,
+      allowContactByStudents: false
     },
     preferences: {
       theme: "light",
       language: "English",
       timezone: "UTC-5",
+      dateFormat: "MM/DD/YYYY",
+      timeFormat: "12-hour"
     }
   }
 
@@ -614,7 +837,14 @@ export default function StudentDashboard() {
   const renderDashboard = () => (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">Welcome back, John!</h1>
+        <h1 className="text-3xl font-bold">
+          Welcome back, {profileData.name || user?.name || "Student"}!
+        </h1>
+        {profileData.name && (
+          <p className="text-sm text-muted-foreground mt-1">
+            Great to see you, {profileData.name.split(' ')[0]}! 👋
+          </p>
+        )}
         <p className="text-muted-foreground">Here's what's happening with your academics today.</p>
       </div>
 
@@ -748,22 +978,64 @@ export default function StudentDashboard() {
 
   const renderProfile = () => (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Student Profile</h1>
-        <p className="text-muted-foreground">View and manage your personal information</p>
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold">Student Profile</h1>
+          <p className="text-muted-foreground">View and manage your personal information</p>
+        </div>
+        {!isEditingProfile ? (
+          <Button onClick={() => setIsEditingProfile(true)} disabled={profileLoading}>
+            <Edit className="h-4 w-4 mr-2" />
+            Edit Profile
+          </Button>
+        ) : (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setIsEditingProfile(false)}>
+              Cancel
+            </Button>
+            <Button onClick={saveProfileChanges} disabled={isSavingProfile}>
+              {isSavingProfile ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
+              Save Changes
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Personal Information</CardTitle>
+            {profileData.updated_at && (
+              <CardDescription>
+                Last updated: {new Date(profileData.updated_at).toLocaleDateString()} at {new Date(profileData.updated_at).toLocaleTimeString()}
+              </CardDescription>
+            )}
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center gap-4">
               <div className="relative">
                 <Avatar className="h-20 w-20">
-                  <AvatarImage src={profileImage} alt="Student" />
-                  <AvatarFallback>JS</AvatarFallback>
+                  <AvatarImage 
+                    src={profileImage} 
+                    alt="Student" 
+                    onError={(e) => {
+                      console.error('❌ Avatar image failed to load:', profileImage, e);
+                      // Test if the image URL is accessible
+                      if (profileImage && !profileImage.startsWith('data:')) {
+                        fetch(profileImage)
+                          .then(response => {
+                            console.log('🔍 Image fetch response:', response.status, response.statusText);
+                          })
+                          .catch(error => {
+                            console.error('🔍 Image fetch error:', error);
+                          });
+                      }
+                    }}
+                    onLoad={() => {
+                      console.log('✅ Avatar image loaded successfully:', profileImage);
+                    }}
+                  />
+                  <AvatarFallback>{profileData.name ? profileData.name.substring(0, 2).toUpperCase() : "ST"}</AvatarFallback>
                 </Avatar>
                 <Button
                   size="sm"
@@ -787,23 +1059,64 @@ export default function StudentDashboard() {
                 />
               </div>
               <div>
-                <h3 className="text-lg font-semibold">{studentData.name}</h3>
+                <h3 className="text-lg font-semibold">{profileData.name || "Loading..."}</h3>
                 <p className="text-muted-foreground">Student ID: {studentData.studentId}</p>
                 <p className="text-muted-foreground">{studentData.grade} - {studentData.class}</p>
               </div>
             </div>
             <div className="grid gap-4">
               <div>
+                <Label className="flex items-center gap-2">
+                  <span>Full Name</span>
+                  <Badge variant="secondary" className="text-xs">Editable</Badge>
+                </Label>
+                {isEditingProfile ? (
+                  <Input 
+                    value={profileData.name} 
+                    onChange={(e) => setProfileData(prev => ({ ...prev, name: e.target.value }))}
+                    placeholder="Enter your full name (e.g., John Smith)"
+                    className="font-medium"
+                  />
+                ) : (
+                  <p className="text-sm font-medium">{profileData.name || "Loading..."}</p>
+                )}
+              </div>
+              <div>
                 <Label>Email</Label>
-                <p className="text-sm">{studentData.email}</p>
+                {isEditingProfile ? (
+                  <Input 
+                    value={profileData.email} 
+                    disabled 
+                    className="text-sm"
+                  />
+                ) : (
+                  <p className="text-sm">{profileData.email || "Loading..."}</p>
+                )}
               </div>
               <div>
                 <Label>Phone</Label>
-                <p className="text-sm">{studentData.phone}</p>
+                {isEditingProfile ? (
+                  <Input 
+                    value={profileData.phone} 
+                    onChange={(e) => setProfileData(prev => ({ ...prev, phone: e.target.value }))}
+                    placeholder="Enter phone number"
+                  />
+                ) : (
+                  <p className="text-sm">{profileData.phone || "Not set"}</p>
+                )}
               </div>
               <div>
                 <Label>Address</Label>
-                <p className="text-sm">{studentData.address}</p>
+                {isEditingProfile ? (
+                  <Textarea 
+                    value={profileData.address} 
+                    onChange={(e) => setProfileData(prev => ({ ...prev, address: e.target.value }))}
+                    placeholder="Enter address"
+                    rows={3}
+                  />
+                ) : (
+                  <p className="text-sm">{profileData.address || "Not set"}</p>
+                )}
               </div>
             </div>
           </CardContent>
@@ -1065,37 +1378,66 @@ export default function StudentDashboard() {
           <CardDescription>View and manage your assignments</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {assignmentsData.map((assignment) => (
-              <div key={assignment.id} className="flex items-center justify-between p-4 border rounded-lg">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    <h3 className="font-semibold">{assignment.title}</h3>
-                    <Badge className={getStatusColor(assignment.status)}>{assignment.status}</Badge>
+          {dataLoading.assignments ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-8 w-8 animate-spin" />
+              <span className="ml-2">Loading assignments...</span>
+            </div>
+          ) : assignmentsData.length > 0 ? (
+            <div className="space-y-4">
+              {assignmentsData.map((assignment) => {
+                const isSubmitted = submissionsData.some(sub => sub.assignment_id === assignment.id)
+                const submission = submissionsData.find(sub => sub.assignment_id === assignment.id)
+                const dueDate = new Date(assignment.due_date)
+                const now = new Date()
+                const isOverdue = dueDate < now && !isSubmitted
+                
+                return (
+                  <div key={assignment.id} className="flex items-center justify-between p-4 border rounded-lg">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3">
+                        <h3 className="font-semibold">{assignment.title}</h3>
+                        <Badge className={isSubmitted ? "bg-green-500" : isOverdue ? "bg-red-500" : "bg-yellow-500"}>
+                          {isSubmitted ? "Submitted" : isOverdue ? "Overdue" : "Pending"}
+                        </Badge>
+                      </div>
+                      <p className="text-sm text-muted-foreground mt-1">{assignment.subject_name || "General"}</p>
+                      <p className="text-sm text-muted-foreground">{assignment.description}</p>
+                      <div className="flex items-center gap-4 mt-2">
+                        <span className="text-xs text-muted-foreground">
+                          Due: {dueDate.toLocaleDateString()}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          Max Score: {assignment.max_score}
+                        </span>
+                        {isSubmitted && submission && (
+                          <span className="text-xs text-green-600">
+                            Submitted: {new Date(submission.submitted_at).toLocaleDateString()}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      {!isSubmitted && !isOverdue && (
+                        <Button size="sm" variant="outline" onClick={() => setActiveSection("submit-assignments")}>
+                          Submit
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
-                  <p className="text-sm text-muted-foreground mt-1">{assignment.subject}</p>
-                  <p className="text-sm text-muted-foreground">{assignment.description}</p>
-                  <div className="flex items-center gap-4 mt-2">
-                    <span className="text-xs text-muted-foreground">Due: {assignment.dueDate}</span>
-                    <span className="text-xs text-muted-foreground">Points: {assignment.points}</span>
-                    {assignment.submitted && (
-                      <span className="text-xs text-green-600">Score: {assignment.score}/{assignment.points}</span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  {!assignment.submitted && (
-                    <Button size="sm" variant="outline" onClick={() => setActiveSection("submit-assignments")}>
-                      Submit
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost">
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <p>No assignments found</p>
+              <p className="text-sm">Check back later for new assignments</p>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
@@ -1116,15 +1458,21 @@ export default function StudentDashboard() {
             <CardDescription>Choose an assignment to submit</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              {assignmentsData.filter(a => !a.submitted).map((assignment) => (
+                        <div className="space-y-3">
+              {assignmentsData.filter(a => {
+                const isSubmitted = submissionsData.some(sub => sub.assignment_id === a.id)
+                const dueDate = new Date(a.due_date)
+                const now = new Date()
+                const isOverdue = dueDate < now
+                return !isSubmitted && !isOverdue
+              }).map((assignment) => (
                 <div key={assignment.id} className={`flex items-center justify-between p-3 border rounded-lg ${
                   selectedAssignmentToSubmit === assignment.id ? 'border-primary bg-primary/5' : ''
                 }`}>
                   <div>
                     <h3 className="font-medium">{assignment.title}</h3>
-                    <p className="text-sm text-muted-foreground">{assignment.subject}</p>
-                    <p className="text-xs text-muted-foreground">Due: {assignment.dueDate}</p>
+                    <p className="text-sm text-muted-foreground">{assignment.subject_name || "General"}</p>
+                    <p className="text-xs text-muted-foreground">Due: {new Date(assignment.due_date).toLocaleDateString()}</p>
                   </div>
                   <Button 
                     size="sm" 
@@ -1138,6 +1486,8 @@ export default function StudentDashboard() {
             </div>
           </CardContent>
         </Card>
+
+
 
         {/* Submission Form */}
         <Card>
@@ -1257,11 +1607,15 @@ export default function StudentDashboard() {
                   </div>
                   <div>
                     <h3 className="font-semibold">{resource.title}</h3>
-                    <p className="text-sm text-muted-foreground">{resource.subject}</p>
+                    <p className="text-sm text-muted-foreground">{resource.subject_name || "General"}</p>
                     <div className="flex items-center gap-4 mt-1">
-                      <span className="text-xs text-muted-foreground">{resource.type}</span>
-                      <span className="text-xs text-muted-foreground">{resource.size}</span>
-                      <span className="text-xs text-muted-foreground">{resource.downloads} downloads</span>
+                      <span className="text-xs text-muted-foreground">{resource.file_type}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {(resource.file_size / 1024 / 1024).toFixed(2)} MB
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {resource.uploaded_by_name || "Teacher"}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -1308,27 +1662,44 @@ export default function StudentDashboard() {
           <CardDescription>Latest announcements from your school</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {announcementsData.map((announcement) => (
-              <div key={announcement.id} className="p-4 border rounded-lg">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-2">
-                      <h3 className="font-semibold">{announcement.title}</h3>
-                      <Badge 
-                        variant={announcement.priority === "High" ? "destructive" : announcement.priority === "Medium" ? "default" : "secondary"}
-                      >
-                        {announcement.priority}
-                      </Badge>
-                      <Badge variant="outline">{announcement.category}</Badge>
+          {dataLoading.announcements ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-8 w-8 animate-spin" />
+              <span className="ml-2">Loading announcements...</span>
+            </div>
+          ) : announcementsData.length > 0 ? (
+            <div className="space-y-4">
+              {announcementsData.map((announcement) => (
+                <div key={announcement.id} className="p-4 border rounded-lg">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-2">
+                        <h3 className="font-semibold">{announcement.title}</h3>
+                        <Badge 
+                          variant={announcement.type === "exam" ? "destructive" : announcement.type === "event" ? "default" : "secondary"}
+                        >
+                          {announcement.type}
+                        </Badge>
+                        <Badge variant="outline">{announcement.target_audience}</Badge>
+                      </div>
+                      <p className="text-sm text-muted-foreground mb-2">{announcement.content}</p>
+                      <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                        <span>Posted on {new Date(announcement.created_at).toLocaleDateString()}</span>
+                        <span>by {announcement.created_by_name}</span>
+                        {announcement.class_name && <span>for {announcement.class_name}</span>}
+                      </div>
                     </div>
-                    <p className="text-sm text-muted-foreground mb-2">{announcement.content}</p>
-                    <p className="text-xs text-muted-foreground">Posted on {announcement.date}</p>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <Megaphone className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <p>No announcements available</p>
+              <p className="text-sm">Check back later for new updates</p>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
@@ -1484,36 +1855,186 @@ export default function StudentDashboard() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
-        {/* Profile Settings */}
+        {/* Security Settings */}
         <Card>
           <CardHeader>
-            <CardTitle>Profile Settings</CardTitle>
-            <CardDescription>Manage your personal information</CardDescription>
+            <CardTitle className="flex items-center gap-2">
+              <Shield className="h-5 w-5 text-primary" />
+              Security Settings
+            </CardTitle>
+            <CardDescription>Manage your account security and privacy</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-medium">Two-Factor Authentication</Label>
+                  <p className="text-xs text-muted-foreground">Add an extra layer of security</p>
+                </div>
+                <Switch checked={settingsData.security.twoFactorAuth} />
+              </div>
+              
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-medium">Login Notifications</Label>
+                  <p className="text-xs text-muted-foreground">Get notified of new logins</p>
+                </div>
+                <Switch checked={settingsData.security.loginNotifications} />
+              </div>
+              
+              <div>
+                <Label className="text-sm font-medium">Session Timeout</Label>
+                <Select value={settingsData.security.sessionTimeout.toString()}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="15">15 minutes</SelectItem>
+                    <SelectItem value="30">30 minutes</SelectItem>
+                    <SelectItem value="60">1 hour</SelectItem>
+                    <SelectItem value="120">2 hours</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div className="pt-2 border-t">
+                <Label className="text-sm font-medium">Password Last Changed</Label>
+                <p className="text-sm text-muted-foreground">
+                  {new Date(settingsData.security.passwordLastChanged).toLocaleDateString()}
+                </p>
+                <Button variant="outline" size="sm" className="mt-2">
+                  <Key className="h-4 w-4 mr-2" />
+                  Change Password
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Notification Settings */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Bell className="h-5 w-5 text-primary" />
+              Notification Settings
+            </CardTitle>
+            <CardDescription>Manage how you receive notifications</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Notification Channels</Label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm">Email Notifications</span>
+                    <Switch checked={settingsData.notifications.email} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm">SMS Notifications</span>
+                    <Switch checked={settingsData.notifications.sms} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm">Push Notifications</span>
+                    <Switch checked={settingsData.notifications.push} />
+                  </div>
+                </div>
+              </div>
+              
+              <div className="pt-2 border-t">
+                <Label className="text-sm font-medium">Notification Types</Label>
+                <div className="space-y-2 mt-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm">Academic Updates</span>
+                    <Switch checked={settingsData.notifications.academic} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm">Attendance Alerts</span>
+                    <Switch checked={settingsData.notifications.attendance} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm">Grade Notifications</span>
+                    <Switch checked={settingsData.notifications.grades} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm">Assignment Reminders</span>
+                    <Switch checked={settingsData.notifications.assignments} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm">Announcements</span>
+                    <Switch checked={settingsData.notifications.announcements} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Additional Settings Row */}
+      <div className="grid gap-6 md:grid-cols-2">
+        {/* Privacy Settings */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Eye className="h-5 w-5 text-primary" />
+              Privacy Settings
+            </CardTitle>
+            <CardDescription>Control who can see your information</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
               <div>
-                <Label htmlFor="email">Email Address</Label>
-                <Input id="email" value={settingsData.profile.email} />
+                <Label className="text-sm font-medium">Profile Visibility</Label>
+                <Select value={settingsData.privacy.profileVisibility}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">Public</SelectItem>
+                    <SelectItem value="private">Private</SelectItem>
+                    <SelectItem value="friends">Friends Only</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
+              
               <div>
-                <Label htmlFor="phone">Phone Number</Label>
-                <Input id="phone" value={settingsData.profile.phone} />
+                <Label className="text-sm font-medium">Grade Visibility</Label>
+                <Select value={settingsData.privacy.gradeVisibility}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">Public</SelectItem>
+                    <SelectItem value="private">Private</SelectItem>
+                    <SelectItem value="teachers">Teachers Only</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
+              
+              <div>
+                <Label className="text-sm font-medium">Attendance Visibility</Label>
+                <Select value={settingsData.privacy.attendanceVisibility}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">Public</SelectItem>
+                    <SelectItem value="private">Private</SelectItem>
+                    <SelectItem value="teachers">Teachers Only</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
               <div className="space-y-2">
-                <Label>Notification Preferences</Label>
+                <Label className="text-sm font-medium">Contact Permissions</Label>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm">Email Notifications</span>
-                    <Switch checked={settingsData.profile.notifications.email} />
+                    <span className="text-sm">Allow teachers to contact me</span>
+                    <Switch checked={settingsData.privacy.allowContactByTeachers} />
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm">SMS Notifications</span>
-                    <Switch checked={settingsData.profile.notifications.sms} />
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Push Notifications</span>
-                    <Switch checked={settingsData.profile.notifications.push} />
+                    <span className="text-sm">Allow students to contact me</span>
+                    <Switch checked={settingsData.privacy.allowContactByStudents} />
                   </div>
                 </div>
               </div>
@@ -1524,7 +2045,10 @@ export default function StudentDashboard() {
         {/* Preferences */}
         <Card>
           <CardHeader>
-            <CardTitle>Preferences</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <SettingsIcon className="h-5 w-5 text-primary" />
+              Display Preferences
+            </CardTitle>
             <CardDescription>Customize your experience</CardDescription>
           </CardHeader>
           <CardContent>
@@ -1569,10 +2093,85 @@ export default function StudentDashboard() {
                   </SelectContent>
                 </Select>
               </div>
+              <div>
+                <Label htmlFor="dateFormat">Date Format</Label>
+                <Select value={settingsData.preferences.dateFormat}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="MM/DD/YYYY">MM/DD/YYYY</SelectItem>
+                    <SelectItem value="DD/MM/YYYY">DD/MM/YYYY</SelectItem>
+                    <SelectItem value="YYYY-MM-DD">YYYY-MM-DD</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="timeFormat">Time Format</Label>
+                <Select value={settingsData.preferences.timeFormat}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="12-hour">12-hour</SelectItem>
+                    <SelectItem value="24-hour">24-hour</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </CardContent>
         </Card>
       </div>
+
+      {/* Security Activity */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Activity className="h-5 w-5 text-primary" />
+            Security Activity
+          </CardTitle>
+          <CardDescription>Recent login activity and security events</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="space-y-3">
+              {settingsData.security.loginHistory.map((login, index) => (
+                <div key={index} className="flex items-center justify-between p-3 border rounded-lg">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 bg-green-100 rounded-full">
+                      <CheckCircle className="h-4 w-4 text-green-600" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-sm">Successful Login</p>
+                      <p className="text-xs text-muted-foreground">
+                        {login.date} at {login.time} • {login.location}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Device: {login.device}</p>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-green-600">
+                    Verified
+                  </Badge>
+                </div>
+              ))}
+            </div>
+            
+            <div className="pt-4 border-t">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-medium">Account Security Score</Label>
+                  <p className="text-xs text-muted-foreground">Based on your security settings</p>
+                </div>
+                <div className="text-right">
+                  <div className="text-2xl font-bold text-green-600">85%</div>
+                  <p className="text-xs text-muted-foreground">Good</p>
+                </div>
+              </div>
+              <Progress value={85} className="mt-2" />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Save Button */}
       <div className="flex justify-end">
@@ -1587,7 +2186,17 @@ export default function StudentDashboard() {
   return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full">
-        <AppSidebar activeSection={activeSection} onNavigate={setActiveSection} profileImage={profileImage} />
+        <AppSidebar 
+          activeSection={activeSection} 
+          onNavigate={setActiveSection} 
+          profileImage={profileImage}
+          profileData={{
+            name: profileData.name,
+            email: profileData.email,
+            grade: studentData.grade,
+            class: studentData.class
+          }}
+        />
         <div className="flex-1 flex flex-col">
           <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
             <div className="flex h-16 items-center gap-4 px-6">
@@ -1693,12 +2302,17 @@ export default function StudentDashboard() {
                     <Button variant="ghost" size="icon">
                       <Avatar className="h-8 w-8">
                         <AvatarImage src={profileImage} alt="Student" />
-                        <AvatarFallback>JS</AvatarFallback>
+                        <AvatarFallback>{profileData.name ? profileData.name.substring(0, 2).toUpperCase() : "ST"}</AvatarFallback>
                       </Avatar>
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>My Account</DropdownMenuLabel>
+                    <DropdownMenuLabel className="font-normal">
+                      <div className="flex flex-col space-y-1">
+                        <p className="text-sm font-medium leading-none">{profileData.name || "Loading..."}</p>
+                        <p className="text-xs leading-none text-muted-foreground">{profileData.email || "Loading..."}</p>
+                      </div>
+                    </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => setActiveSection("profile")}>
                       <User className="h-4 w-4 mr-2" />

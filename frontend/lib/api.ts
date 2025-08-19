@@ -157,10 +157,14 @@ class ApiClient {
   ): Promise<ApiResponse<T>> {
     const url = `${this.baseURL}${endpoint}`;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
       'Accept': 'application/json',
       ...(options.headers as Record<string, string> || {}),
     };
+
+    // Only set Content-Type for JSON requests, not for FormData
+    if (!(options.body instanceof FormData)) {
+      headers['Content-Type'] = 'application/json';
+    }
 
     if (this.token) {
       headers.Authorization = `Bearer ${this.token}`;
@@ -185,9 +189,31 @@ class ApiClient {
         console.log('📊 Status:', response.status, response.statusText);
       }
 
-      const data = await response.json();
-      if (DEBUG_API) {
-        console.log('📦 Data:', data);
+      let data;
+      try {
+        data = await response.json();
+        if (DEBUG_API) {
+          console.log('📦 Data:', data);
+        }
+      } catch (parseError) {
+        if (DEBUG_API) {
+          console.log('⚠️ Response is not JSON, trying to get text:', parseError);
+        }
+        // If response is not JSON (like for file uploads), try to get text
+        const textResponse = await response.text();
+        if (DEBUG_API) {
+          console.log('📄 Text response:', textResponse);
+        }
+        // Try to parse as JSON if it looks like JSON
+        try {
+          data = JSON.parse(textResponse);
+        } catch (finalError) {
+          console.error('❌ Failed to parse response as JSON or text:', finalError);
+          return {
+            success: false,
+            error: 'Invalid response format from server'
+          };
+        }
       }
 
       if (!response.ok) {
@@ -574,6 +600,47 @@ class ApiClient {
     return this.request(`/assignments?class_id=${classId}`);
   }
 
+  // Get assignments for current student (based on their class)
+  async getMyAssignments(): Promise<ApiResponse<Array<{
+    id: number;
+    title: string;
+    description: string;
+    class_id: number;
+    due_date: string;
+    max_score: number;
+    created_at: string;
+    class_name: string;
+    grade: string;
+    subject_name: string;
+    created_by_name: string;
+  }>>> {
+    return this.request('/assignments');
+  }
+
+  // Submit assignment
+  async submitAssignment(assignmentId: number, submissionData: FormData): Promise<ApiResponse> {
+    return this.request(`/assignments/${assignmentId}/submit`, {
+      method: 'POST',
+      body: submissionData,
+    });
+  }
+
+  // Get my assignment submissions
+  async getMySubmissions(): Promise<ApiResponse<Array<{
+    id: number;
+    assignment_id: number;
+    assignment_title: string;
+    file_path: string;
+    notes: string;
+    submitted_at: string;
+    graded_at: string;
+    score: number;
+    max_score: number;
+    feedback: string;
+  }>>> {
+    return this.request('/assignments/submissions');
+  }
+
   // Download assignment as CSV
   async downloadAssignment(assignmentId: number): Promise<Blob> {
     const response = await fetch(`${this.baseURL}/assignments/${assignmentId}/download`, {
@@ -593,6 +660,40 @@ class ApiClient {
   // Resources endpoints
   async getResources(): Promise<ApiResponse<Resource[]>> {
     return this.request('/resources');
+  }
+
+  // Get resources for current student (based on their class)
+  async getMyResources(): Promise<ApiResponse<Array<{
+    id: number;
+    title: string;
+    description: string;
+    file_path: string;
+    file_type: string;
+    file_size: number;
+    class_id: number;
+    subject_id: number;
+    created_at: string;
+    class_name: string;
+    grade: string;
+    subject_name: string;
+    uploaded_by_name: string;
+  }>>> {
+    return this.request('/resources');
+  }
+
+  // Download resource file
+  async downloadResource(resourceId: number): Promise<Blob> {
+    const response = await fetch(`${this.baseURL}/resources/${resourceId}/download`, {
+      headers: {
+        'Authorization': `Bearer ${this.token}`,
+      },
+    });
+    
+    if (!response.ok) {
+      throw new Error('Failed to download resource');
+    }
+    
+    return response.blob();
   }
 
   async getResource(id: number): Promise<ApiResponse<Resource>> {
@@ -679,6 +780,23 @@ class ApiClient {
       console.error('Error fetching announcements:', error)
       throw error
     }
+  }
+
+  // Get announcements for current student
+  async getMyAnnouncements(): Promise<ApiResponse<Array<{
+    id: number;
+    title: string;
+    content: string;
+    type: string;
+    target_audience: string;
+    class_id: number;
+    created_by: number;
+    created_at: string;
+    class_name: string;
+    grade: string;
+    created_by_name: string;
+  }>>> {
+    return this.request('/announcements');
   }
 
   async createAnnouncement(data: any) {

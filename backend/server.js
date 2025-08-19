@@ -31,6 +31,7 @@ const feeRoutes = require('./routes/fees');
 const eventRoutes = require('./routes/events');
 const holidayRoutes = require('./routes/holidays');
 const profileRoutes = require('./routes/profile');
+const submissionsRoutes = require('./routes/submissions');
 
 // Import middleware
 const { errorHandler } = require('./middleware/errorHandler');
@@ -85,6 +86,10 @@ app.get('/uploads/profiles/:filename', (req, res) => {
   const filename = req.params.filename;
   const filePath = path.join(__dirname, 'uploads', 'profiles', filename);
   
+  console.log(`🖼️ Image request received: ${filename}`);
+  console.log(`🖼️ Full file path: ${filePath}`);
+  console.log(`🖼️ File exists: ${fs.existsSync(filePath)}`);
+  
   try {
     if (fs.existsSync(filePath)) {
       const stats = fs.statSync(filePath);
@@ -99,6 +104,11 @@ app.get('/uploads/profiles/:filename', (req, res) => {
         res.setHeader('Content-Type', 'image/gif');
       }
       
+      // Set CORS headers for image serving
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      
       // Set cache headers
       res.setHeader('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
       res.setHeader('Content-Length', stats.size);
@@ -106,7 +116,9 @@ app.get('/uploads/profiles/:filename', (req, res) => {
       // Read and send the file directly
       const fileBuffer = fs.readFileSync(filePath);
       res.send(fileBuffer);
+      console.log(`✅ Image served successfully: ${filename}`);
     } else {
+      console.log(`❌ Image not found: ${filename}`);
       res.status(404).json({ error: 'Profile image not found' });
     }
   } catch (error) {
@@ -255,6 +267,7 @@ app.use('/api/fees', feeRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/holidays', holidayRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/assignments', submissionsRoutes);
 
 // Error handling middleware
 app.use(notFound);

@@ -74,6 +74,8 @@ const upload = multer({
   fileFilter: fileFilter
 });
 
+
+
 // Specific upload configurations
 const uploadProfileImage = upload.single('profile_image');
 const uploadAssignmentFile = upload.single('assignment_file');

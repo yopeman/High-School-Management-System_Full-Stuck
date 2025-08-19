@@ -3,6 +3,7 @@ const { body, validationResult } = require('express-validator');
 const { pool } = require('../config/database');
 const { protect } = require('../middleware/auth');
 const { uploadProfileImage } = require('../middleware/upload');
+const multer = require('multer');
 const path = require('path');
 
 const router = express.Router();
@@ -47,7 +48,9 @@ const router = express.Router();
  *         description: Internal server error
  */
 router.put('/', protect, [
-  body('name').optional().isLength({ min: 2 }).withMessage('Name must be at least 2 characters long'),
+  body('name').optional()
+    .isLength({ min: 2, max: 100 }).withMessage('Name must be between 2 and 100 characters long')
+    .matches(/^[a-zA-Z\s]+$/).withMessage('Name can only contain letters and spaces'),
   body('email').optional().isEmail().withMessage('Please provide a valid email address'),
   body('phone').optional().isLength({ min: 10 }).withMessage('Phone number must be at least 10 characters long'),
   body('address').optional().isLength({ min: 5 }).withMessage('Address must be at least 5 characters long')
@@ -93,8 +96,10 @@ router.put('/', protect, [
     const updateValues = [];
     
     if (name !== undefined) {
+      // Sanitize name: trim whitespace and capitalize first letter of each word
+      const sanitizedName = name.trim().replace(/\s+/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
       updateFields.push('name = ?');
-      updateValues.push(name);
+      updateValues.push(sanitizedName);
     }
     if (email !== undefined) {
       updateFields.push('email = ?');
@@ -186,9 +191,28 @@ router.put('/', protect, [
  *       500:
  *         description: Internal server error
  */
-router.patch('/image', protect, uploadProfileImage, async (req, res) => {
+// Error handling wrapper for multer
+const handleUploadError = (err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    console.log('❌ Multer error:', err);
+    return res.status(400).json({
+      success: false,
+      error: `File upload error: ${err.message}`
+    });
+  } else if (err) {
+    console.log('❌ Other upload error:', err);
+    return res.status(400).json({
+      success: false,
+      error: err.message || 'File upload failed'
+    });
+  }
+  next();
+};
+
+router.patch('/image', protect, handleUploadError, uploadProfileImage, async (req, res) => {
   try {
     console.log('🖼️ Backend: Profile image upload request received');
+    console.log('🖼️ Backend: Request headers:', req.headers);
     console.log('🖼️ Backend: Request file:', req.file);
     console.log('🖼️ Backend: Request user:', req.user);
     

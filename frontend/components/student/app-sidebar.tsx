@@ -116,9 +116,15 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   onNavigate: (section: string) => void
   activeSection: string
   profileImage?: string
+  profileData?: {
+    name: string
+    email: string
+    grade?: string
+    class?: string
+  }
 }
 
-export function AppSidebar({ onNavigate, activeSection, profileImage = "/placeholder-user.jpg", ...props }: AppSidebarProps) {
+export function AppSidebar({ onNavigate, activeSection, profileImage = "/placeholder-user.jpg", profileData, ...props }: AppSidebarProps) {
   const { logout } = useAuth()
   
   const handleLogout = () => {
@@ -168,11 +174,11 @@ export function AppSidebar({ onNavigate, activeSection, profileImage = "/placeho
               <div className="flex items-center gap-3 w-full">
                 <Avatar className="h-8 w-8">
                   <AvatarImage src={profileImage} alt="Student" />
-                  <AvatarFallback>JS</AvatarFallback>
+                  <AvatarFallback>{profileData?.name ? profileData.name.substring(0, 2).toUpperCase() : "ST"}</AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0 text-left">
-                  <p className="text-sm font-medium truncate">John Smith</p>
-                  <p className="text-xs text-muted-foreground truncate">Grade 11-A</p>
+                  <p className="text-sm font-medium truncate">{profileData?.name || "Loading..."}</p>
+                  <p className="text-xs text-muted-foreground truncate">{profileData?.grade && profileData?.class ? `${profileData.grade}-${profileData.class}` : "Student"}</p>
                 </div>
                 <ChevronDown className="h-4 w-4 text-muted-foreground" />
               </div>

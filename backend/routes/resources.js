@@ -118,6 +118,52 @@ router.get('/:id', protect, async (req, res) => {
   }
 });
 
+// @desc    Download resource file
+// @route   GET /api/resources/:id/download
+// @access  Private
+router.get('/:id/download', protect, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const [resources] = await pool.execute(`
+      SELECT * FROM resources WHERE id = ?
+    `, [id]);
+
+    if (resources.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Resource not found'
+      });
+    }
+
+    const resource = resources[0];
+    const filePath = path.join(__dirname, '..', resource.file_path);
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({
+        success: false,
+        error: 'File not found'
+      });
+    }
+
+    // Set appropriate headers for file download
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${resource.title}${path.extname(resource.file_path)}"`);
+    res.setHeader('Content-Length', resource.file_size || 0);
+
+    // Stream the file
+    const fileStream = fs.createReadStream(filePath);
+    fileStream.pipe(res);
+
+  } catch (error) {
+    console.error('Download resource error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Server error'
+    });
+  }
+});
+
 // @desc    Create resource
 // @route   POST /api/resources
 // @access  Private (Admin, Teacher)
