@@ -12,6 +12,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
   const { user, isLoading, error, login, clearError } = useAuth();
+  const [redirecting, setRedirecting] = useState(false);
 
   // Redirect if already authenticated
   useEffect(() => {
@@ -35,11 +36,23 @@ export default function LoginPage() {
       return;
     }
     
-    console.log('✅ Login successful, redirecting...');
+    console.log('✅ Login successful, starting redirect wait...');
+    // show a transient loading UI while AuthProvider hydrates and user becomes available
+    setRedirecting(true);
   };
 
-  // Show loading if checking auth state
-  if (isLoading) {
+  // If we are redirecting, wait until the auth user is populated then navigate
+  useEffect(() => {
+    if (!redirecting) return;
+    if (user && user.role) {
+      const role = user.role;
+      console.log('🔄 Redirecting authenticated user to:', `/dashboard/${role}`);
+      router.push(`/dashboard/${role}`);
+    }
+  }, [redirecting, user, router]);
+
+  // Show loading if checking auth state or waiting for redirect after login
+  if (isLoading || redirecting) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>

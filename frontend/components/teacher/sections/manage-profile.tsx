@@ -157,14 +157,7 @@ export function ManageProfile({ profileImage: externalProfileImage, setProfileIm
     }
   }
 
-  // Debug function to check auth state
-  const debugAuth = () => {
-    console.log('🔍 Debug Auth State:')
-    console.log('User:', user)
-    console.log('Token from localStorage:', localStorage.getItem('authToken'))
-    console.log('Token from cookie:', document.cookie)
-    console.log('API Client token:', (apiClient as any).token)
-  }
+
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -385,10 +378,7 @@ export function ManageProfile({ profileImage: externalProfileImage, setProfileIm
           </div>
         </div>
         
-        {/* Debug button - remove after fixing */}
-        <Button variant="outline" size="sm" onClick={debugAuth}>
-          🔍 Debug Auth
-        </Button>
+
       </div>
 
       <Tabs defaultValue="personal" className="space-y-4">
@@ -406,24 +396,11 @@ export function ManageProfile({ profileImage: externalProfileImage, setProfileIm
             <CardContent className="space-y-6">
               {/* Profile Picture */}
               <div className="flex items-center gap-4">
-                {/* Debug info - remove after fixing */}
-                <div className="text-xs text-gray-500 mb-2">
-                  <div>localProfileImage: {localProfileImage}</div>
-                  <div>externalProfileImage: {externalProfileImage}</div>
-                  <div>profile.profile_image: {profile?.profile_image || 'null'}</div>
-                </div>
                 <div className="relative">
                   <Avatar className="h-20 w-20">
                     <AvatarImage 
                       src={localProfileImage || undefined} 
                       alt="Profile" 
-                      onError={(e) => {
-                        console.error('❌ Avatar image failed to load:', localProfileImage);
-                        console.error('❌ Error event:', e);
-                      }}
-                      onLoad={() => {
-                        console.log('✅ Avatar image loaded successfully:', localProfileImage);
-                      }}
                     />
                     <AvatarFallback className="text-lg">
                       {profile?.name ? profile.name.split(" ").map(n => n[0]).join("") : "JD"}

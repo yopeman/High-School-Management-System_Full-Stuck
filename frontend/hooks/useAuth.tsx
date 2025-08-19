@@ -99,12 +99,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     console.log('🚪 Logging out user');
-    setUser(null);
-    setToken(null);
-    removeStoredToken();
-    removeCookie('authToken');
-    removeCookie('authRole');
-    apiClient.clearToken();
+    
+    try {
+      // Clear all auth state
+      setUser(null);
+      setToken(null);
+      removeStoredToken();
+      removeCookie('authToken');
+      removeCookie('authRole');
+      apiClient.clearToken();
+      
+      console.log('✅ Auth state cleared successfully');
+      
+      // Redirect to login page
+      if (typeof window !== 'undefined') {
+        console.log('🔄 Redirecting to login page...');
+        window.location.href = '/login';
+      }
+    } catch (error) {
+      console.error('❌ Error during logout:', error);
+      // Force redirect even if there's an error
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login';
+      }
+    }
   };
 
   const clearError = () => {

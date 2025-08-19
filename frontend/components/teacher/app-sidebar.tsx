@@ -37,7 +37,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
-import { toast } from "@/hooks/use-toast"
 
 // Navigation data based on the sitemap
 const navigationData = {
@@ -131,28 +130,10 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   onNavigate: (section: string) => void
   activeSection: string
   profileImage?: string
+  onProfileAction: (action: string) => void
 }
 
-export function AppSidebar({ onNavigate, activeSection, profileImage = "/placeholder-user.jpg", ...props }: AppSidebarProps) {
-  const handleProfileAction = (action: string) => {
-    switch (action) {
-      case "profile":
-        onNavigate("profile")
-        break
-      case "settings":
-        onNavigate("settings")
-        break
-      case "logout":
-        toast({
-          title: "Logout",
-          description: "You have been successfully logged out.",
-        })
-        // In a real app, you would handle actual logout logic here
-        break
-      default:
-        break
-    }
-  }
+export function AppSidebar({ onNavigate, activeSection, profileImage = "/placeholder-user.jpg", onProfileAction, ...props }: AppSidebarProps) {
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -345,17 +326,17 @@ export function AppSidebar({ onNavigate, activeSection, profileImage = "/placeho
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => handleProfileAction("profile")}>
+                <DropdownMenuItem onClick={() => onProfileAction("profile")}>
                   <User className="mr-2 h-4 w-4" />
                   <span>Profile</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleProfileAction("settings")}>
+                <DropdownMenuItem onClick={() => onProfileAction("settings")}>
                   <Settings className="mr-2 h-4 w-4" />
                   <span>Settings</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem 
-                  onClick={() => handleProfileAction("logout")}
+                  onClick={() => onProfileAction("logout")}
                   className="text-red-600 focus:text-red-600"
                 >
                   <LogOut className="mr-2 h-4 w-4" />
