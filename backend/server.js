@@ -32,6 +32,7 @@ const eventRoutes = require('./routes/events');
 const holidayRoutes = require('./routes/holidays');
 const profileRoutes = require('./routes/profile');
 const submissionsRoutes = require('./routes/submissions');
+const associationsRoutes = require('./routes/associations');
 
 // Import middleware
 const { errorHandler } = require('./middleware/errorHandler');
@@ -268,6 +269,7 @@ app.use('/api/events', eventRoutes);
 app.use('/api/holidays', holidayRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/assignments', submissionsRoutes);
+app.use('/api/associations', associationsRoutes);
 
 // Error handling middleware
 app.use(notFound);
